@@ -28,7 +28,7 @@ The recorder runs as a tray app that can start, pause, and stop a session using 
 ## Acceptance check
 
 - [x] `cd recorder && dotnet build && dotnet test` passes with 0 warnings on Linux
-- [ ] CI green on windows-latest on the PR (URL in the handoff after the run)
+- [x] CI green on windows-latest on the PR: https://github.com/BseLilly/SOP-BSE/actions/runs/47905729781
 - [x] New tests cover state machine transitions (including invalid ones) and the recovery scan skip rule
 - [x] Manual steps written below for the user
 
@@ -109,7 +109,7 @@ Release build on Linux also reports 0 Warning(s) and 0 Error(s). The WPF app is 
 - [x] State machine tests, including every invalid phase/command pair: `Session_state_transitions` (display name "Session state transitions"), plus unknown command, badge/menu/tray, and the two hotkey toggles.
 - [x] Recovery skip rule: `Recovery_scan_skips_folders_that_already_have_session_json`. A folder with both files is left alone (`KEEP` is unchanged). Nested folders are not selected. `Startup_recovery_writes_session_json_only_for_selected_folders` checks `endedAt` is null and that a corrupt log becomes a failure instead of a throw.
 - [x] `Stop_writes_session_json_with_zero_events` pauses and resumes without changing `events.ndjson`, then stops from Paused. `session.json` has zero events, no pause marker, and the stop time.
-- [ ] Windows CI: URL added after the run on this PR.
+- [x] Windows CI, `windows-latest`, success, no fix rounds: https://github.com/BseLilly/SOP-BSE/actions/runs/47905729781 (head `9f19f0b`). Build: `Build succeeded. 0 Warning(s). 0 Error(s).` Test: `Passed! - Failed: 0, Passed: 50, Skipped: 0, Total: 50` for `SopRecorder.Tests.dll`. Publish and artifact upload `SopRecorder` succeeded. `actions/checkout@v4` and `actions/upload-artifact@v4` log the Node.js 20 deprecation annotation; the job succeeded.
 
 Manual check: not run here (no Windows desktop). Steps are in the section above.
 
@@ -131,7 +131,7 @@ None.
 - Zip, upload, and the "Processing…" toast are still later.
 - Blocklist and the settings window are still later. A bad hotkey notice does not echo the raw value.
 - The published exe is framework-dependent. It needs the .NET 10 desktop runtime.
-- `actions/checkout@v4` may still annotate Node.js 20 on `windows-latest`, same as T-002 and T-003.
+- `actions/checkout@v4` and `actions/upload-artifact@v4` annotated Node.js 20 on the Windows run. The job succeeded. Same note as T-002 and T-003.
 
 ### Docs updated
 
