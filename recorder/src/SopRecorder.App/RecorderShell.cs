@@ -19,6 +19,8 @@ internal sealed class RecorderShell : IDisposable
     private RecorderTray? _tray;
     private RecordingBadgeWindow? _badge;
     private GlobalHotkeyService? _hotkeys;
+    private ClickCaptureService? _clicks;
+    private IReadOnlyList<MonitorInfo> _monitors = Array.Empty<MonitorInfo>();
     private int _disposed;
 
     public RecorderShell()
@@ -67,6 +69,18 @@ internal sealed class RecorderShell : IDisposable
 
     public void Notify(string message) => _tray?.Notify(message);
 
+    private void NotifyFromAnyThread(string message)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            Notify(message);
+            return;
+        }
+
+        dispatcher.BeginInvoke(() => Notify(message));
+    }
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 1)
@@ -82,6 +96,14 @@ internal sealed class RecorderShell : IDisposable
 
         try
         {
+            _clicks?.DrainAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception)
+        {
+        }
+
+        try
+        {
             if (_session.Phase != SessionPhase.Idle)
                 _session.StopAsync(DateTimeOffset.UtcNow).GetAwaiter().GetResult();
         }
@@ -91,6 +113,8 @@ internal sealed class RecorderShell : IDisposable
         }
 
         _hotkeys?.Dispose();
+        _clicks?.Dispose();
+        _clicks = null;
         if (_badge is not null)
         {
             _badge.AllowShutdown();
@@ -153,6 +177,7 @@ internal sealed class RecorderShell : IDisposable
         if (settings.Notice is not null)
             notices.Add(settings.Notice);
 
+        _clicks = new ClickCaptureService(_session, NotifyFromAnyThread);
         _tray = new RecorderTray(RecordAsync, PauseResumeAsync, StopAsync, OpenSessions, QuitAsync);
         _tray.Show();
 
@@ -188,12 +213,15 @@ internal sealed class RecorderShell : IDisposable
         try
         {
             var machine = WindowsMachineProbe.Capture();
+            _monitors = machine.Monitors;
             await _session.RecordAsync(
                 _sessionsRoot,
                 Guid.NewGuid(),
                 _version,
                 DateTimeOffset.UtcNow,
                 machine).ConfigureAwait(true);
+            if (_clicks is not null && !_clicks.InstallHook(_monitors))
+                Notify("Could not start click capture. Clicks in this recording will not be saved.");
             ApplyPhase();
         }
         catch (InvalidOperationException) when (_session.Phase != SessionPhase.Idle)
@@ -216,9 +244,17 @@ internal sealed class RecorderShell : IDisposable
         try
         {
             if (command == SessionCommand.Pause)
+            {
                 await _session.PauseAsync().ConfigureAwait(true);
+                _clicks?.RemoveHook();
+            }
             else
+            {
                 await _session.ResumeAsync().ConfigureAwait(true);
+                if (_clicks is not null && !_clicks.InstallHook(_monitors))
+                    Notify("Could not start click capture. Clicks will not be saved.");
+            }
+
             ApplyPhase();
         }
         catch (InvalidOperationException)
@@ -234,6 +270,8 @@ internal sealed class RecorderShell : IDisposable
 
         try
         {
+            if (_clicks is not null)
+                await _clicks.DrainAsync().ConfigureAwait(true);
             await _session.StopAsync(DateTimeOffset.UtcNow).ConfigureAwait(true);
             ApplyPhase();
         }
@@ -252,6 +290,8 @@ internal sealed class RecorderShell : IDisposable
     {
         try
         {
+            if (_clicks is not null)
+                await _clicks.DrainAsync().ConfigureAwait(true);
             if (_session.Phase != SessionPhase.Idle)
                 await _session.StopAsync(DateTimeOffset.UtcNow).ConfigureAwait(true);
         }
@@ -259,6 +299,9 @@ internal sealed class RecorderShell : IDisposable
         {
             Notify("The recording could not be stopped. " + ex.Message);
         }
+
+        _clicks?.Dispose();
+        _clicks = null;
 
         _badge?.AllowShutdown();
         _hotkeys?.Dispose();
