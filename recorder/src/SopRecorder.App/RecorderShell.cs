@@ -21,6 +21,7 @@ internal sealed class RecorderShell : IDisposable
     private GlobalHotkeyService? _hotkeys;
     private ClickCaptureService? _clicks;
     private IReadOnlyList<MonitorInfo> _monitors = Array.Empty<MonitorInfo>();
+    private bool _blockedApp;
     private int _disposed;
 
     public RecorderShell()
@@ -177,7 +178,13 @@ internal sealed class RecorderShell : IDisposable
         if (settings.Notice is not null)
             notices.Add(settings.Notice);
 
-        _clicks = new ClickCaptureService(_session, NotifyFromAnyThread);
+        _clicks = new ClickCaptureService(
+            _session,
+            NotifyFromAnyThread,
+            settings.Settings.Blocklist,
+            settings.Settings.HotkeyRecord,
+            settings.Settings.HotkeyPause,
+            OnBlockedChanged);
         _tray = new RecorderTray(RecordAsync, PauseResumeAsync, StopAsync, OpenSessions, QuitAsync);
         _tray.Show();
 
@@ -220,8 +227,9 @@ internal sealed class RecorderShell : IDisposable
                 _version,
                 DateTimeOffset.UtcNow,
                 machine).ConfigureAwait(true);
+            _blockedApp = false;
             if (_clicks is not null && !_clicks.InstallHook(_monitors))
-                Notify("Could not start click capture. Clicks in this recording will not be saved.");
+                Notify("Could not start input capture. Clicks and keys in this recording will not be saved.");
             ApplyPhase();
         }
         catch (InvalidOperationException) when (_session.Phase != SessionPhase.Idle)
@@ -245,14 +253,16 @@ internal sealed class RecorderShell : IDisposable
         {
             if (command == SessionCommand.Pause)
             {
+                // Flush typing while the session is still Recording, then pause.
+                if (_clicks is not null)
+                    await _clicks.DrainAsync().ConfigureAwait(true);
                 await _session.PauseAsync().ConfigureAwait(true);
-                _clicks?.RemoveHook();
             }
             else
             {
                 await _session.ResumeAsync().ConfigureAwait(true);
                 if (_clicks is not null && !_clicks.InstallHook(_monitors))
-                    Notify("Could not start click capture. Clicks will not be saved.");
+                    Notify("Could not start input capture. Clicks and keys will not be saved.");
             }
 
             ApplyPhase();
@@ -326,6 +336,27 @@ internal sealed class RecorderShell : IDisposable
         }
     }
 
+    private void OnBlockedChanged(bool blocked)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            ApplyBlocked(blocked);
+            return;
+        }
+
+        dispatcher.BeginInvoke(() => ApplyBlocked(blocked));
+    }
+
+    private void ApplyBlocked(bool blocked)
+    {
+        if (_blockedApp == blocked)
+            return;
+        _blockedApp = blocked;
+        if (_session.Phase == SessionPhase.Recording)
+            ApplyPhase();
+    }
+
     private void ApplyPhase()
     {
         var phase = _session.Phase;
@@ -333,10 +364,15 @@ internal sealed class RecorderShell : IDisposable
         if (_badge is null)
             return;
 
-        var text = SessionStateMachine.BadgeText(phase);
+        var text = SessionStateMachine.BadgeText(phase, _blockedApp);
         if (text is null)
+        {
+            _blockedApp = false;
             _badge.Conceal();
+        }
         else
+        {
             _badge.ShowFor(text);
+        }
     }
 }

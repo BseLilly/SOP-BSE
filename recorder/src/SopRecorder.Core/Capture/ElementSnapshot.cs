@@ -16,4 +16,5 @@ public sealed record ElementSnapshot(
     Bounds Bounds,
     bool IsPassword,
     IReadOnlyList<string?> Ancestors,
-    NameCandidates? ImmediateParentNames);
+    NameCandidates? ImmediateParentNames,
+    string? FieldKey = null);

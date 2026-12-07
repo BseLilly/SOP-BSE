@@ -1,3 +1,4 @@
+using SopRecorder.Core.Config;
 using SopRecorder.Core.Coordinates;
 using SopRecorder.Core.Session;
 
@@ -18,6 +19,9 @@ public sealed class ClickCaptureProcessor
     private readonly DoubleClickClassifier _doubleClick;
     private readonly ScreenshotReuseState _reuse = new();
     private readonly ElevationNotices _elevation = new();
+    private readonly TypingAggregator? _typing;
+    private readonly ProcessBlocklist? _blocklist;
+    private readonly BlockedAppSignal? _blocked;
 
     public ClickCaptureProcessor(
         Func<SessionPhase> phase,
@@ -26,7 +30,10 @@ public sealed class ClickCaptureProcessor
         IElementLookup lookup,
         IClickEventStore store,
         Action<string> notify,
-        DoubleClickPolicy? doubleClick = null)
+        DoubleClickPolicy? doubleClick = null,
+        TypingAggregator? typing = null,
+        ProcessBlocklist? blocklist = null,
+        BlockedAppSignal? blocked = null)
     {
         _phase = phase ?? throw new ArgumentNullException(nameof(phase));
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
@@ -35,6 +42,9 @@ public sealed class ClickCaptureProcessor
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _notify = notify ?? throw new ArgumentNullException(nameof(notify));
         _doubleClick = new DoubleClickClassifier(doubleClick ?? DoubleClickPolicy.Default);
+        _typing = typing;
+        _blocklist = blocklist;
+        _blocked = blocked;
     }
 
     public async Task HandleAsync(RawMouseInput input, CancellationToken cancellationToken = default)
@@ -47,10 +57,25 @@ public sealed class ClickCaptureProcessor
 
         var context = _probe.Probe(input.X, input.Y, input.ForegroundHwnd);
         if (context.IsRecorderWindow)
+        {
+            await FlushTyping(input.TimeUtc, cancellationToken).ConfigureAwait(false);
             return;
+        }
+
+        if (IsBlocked(context))
+        {
+            // The click ends the previous field. Nothing in the blocked app is captured.
+            await FlushTyping(input.TimeUtc, cancellationToken).ConfigureAwait(false);
+            _blocked?.Set(true);
+            return;
+        }
+
+        _blocked?.Set(false);
 
         if (_phase() != SessionPhase.Recording)
             return;
+
+        await FlushTyping(input.TimeUtc, cancellationToken).ConfigureAwait(false);
 
         var raw = new PixelPoint(input.X, input.Y);
         type = _doubleClick.Apply(type, button, raw, input.TimeUtc);
@@ -153,6 +178,23 @@ public sealed class ClickCaptureProcessor
         {
             // The click is already stored. A tray failure must not drop later clicks.
         }
+    }
+
+    private bool IsBlocked(ClickCaptureContext context)
+    {
+        if (_blocklist is null)
+            return false;
+        return _blocklist.Matches(context.ProcessName) || _blocklist.Matches(context.ForegroundProcessName);
+    }
+
+    private async Task FlushTyping(DateTimeOffset time, CancellationToken cancellationToken)
+    {
+        if (_typing is null || _phase() != SessionPhase.Recording)
+            return;
+        var sessionEvent = _typing.OnClick(time);
+        if (sessionEvent is null)
+            return;
+        await _store.CommitClickAsync(sessionEvent, null, cancellationToken).ConfigureAwait(false);
     }
 
     private byte[]? Capture(Bounds bounds)

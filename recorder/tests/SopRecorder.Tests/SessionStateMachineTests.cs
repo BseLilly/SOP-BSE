@@ -54,6 +54,10 @@ public class SessionStateMachineTests
         Assert.Null(SessionStateMachine.BadgeText(SessionPhase.Idle));
         Assert.Equal("● Recording", SessionStateMachine.BadgeText(SessionPhase.Recording));
         Assert.Equal("Paused", SessionStateMachine.BadgeText(SessionPhase.Paused));
+        Assert.Equal("Paused (blocked app)", SessionStateMachine.BadgeText(SessionPhase.Recording, blockedApp: true));
+        Assert.Equal("● Recording", SessionStateMachine.BadgeText(SessionPhase.Recording, blockedApp: false));
+        Assert.Equal("Paused", SessionStateMachine.BadgeText(SessionPhase.Paused, blockedApp: true));
+        Assert.Null(SessionStateMachine.BadgeText(SessionPhase.Idle, blockedApp: true));
 
         Assert.False(SessionStateMachine.UsesRecordingTrayIcon(SessionPhase.Idle));
         Assert.True(SessionStateMachine.UsesRecordingTrayIcon(SessionPhase.Recording));

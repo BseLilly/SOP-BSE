@@ -10,12 +10,12 @@ recorder/
 ├── global.json                 # .NET 10 SDK feature band (10.0.400, rollForward latestFeature)
 ├── Directory.Build.props       # nullable on, nullable warnings as errors, EnableWindowsTargeting
 ├── src/
-│   ├── SopRecorder.App/        # tray, hotkeys, badge, machine probe, mouse hook, GDI capture, FlaUI lookup
-│   └── SopRecorder.Core/       # Session/, Config/, Coordinates/, Capture/ (click pipeline, testable without Windows)
+│   ├── SopRecorder.App/        # tray, hotkeys, badge, machine probe, input hooks, GDI capture, FlaUI lookup
+│   └── SopRecorder.Core/       # Session/, Config/, Coordinates/, Capture/ (clicks, typing, blocklist; testable without Windows)
 └── tests/SopRecorder.Tests/    # xUnit, net10.0, references Core
 ```
 
-`Capture/` in Core is the hook-to-event mapping, name fallback, rapid-click reuse, edge clamp, and label source, behind `IClickContextProbe`, `IWindowCapturer`, and `IElementLookup`. The Win32 implementations are `Hooks/LowLevelMouseHook.cs`, `Capture/GdiScreenCapturer.cs`, `Capture/FlaUiElementLookup.cs`, and `Capture/Win32ClickContextProbe.cs`. Still to come: keyboard hook, `Typing/`, `Upload/`, the blocklist, and a settings window.
+`Capture/` in Core is the hook-to-event mapping, name fallback, rapid-click reuse, edge clamp, label source, typing aggregation, and key classification, behind `IClickContextProbe`, `IWindowCapturer`, `IElementLookup`, `IFocusLookup`, and `IForegroundProbe`. The Win32 implementations are `Hooks/LowLevelInputHook.cs` (mouse and keyboard on one thread), `Capture/GdiScreenCapturer.cs`, `Capture/FlaUiElementLookup.cs`, and `Capture/Win32ClickContextProbe.cs`. The process blocklist lives in `Config/ProcessBlocklist.cs` and is read from `settings.json`. Still to come: `Upload/` and a settings window.
 
 **Packages:** `H.NotifyIcon.Wpf` 2.4.1 supplies the tray icon (WPF has no tray control). `FlaUI.UIA3` 5.0.0 does the element lookup (newest stable on NuGet; it targets `net8.0-windows`, which `net10.0-windows` consumes). It brings `System.Drawing.Common`, which encodes the GDI bitmap on the worker thread. Session JSON uses `System.Text.Json` from the shared framework (source generator); Core does not add a package reference for it. The test project references `Microsoft.NET.Test.Sdk`, `xunit`, and `xunit.runner.visualstudio`.
 
@@ -27,12 +27,14 @@ Hook thread (message loop)          Worker thread                     Writer
 WH_MOUSE_LL callback ──enqueue──▶   UIA FromPoint(x,y)          ──▶   PNG + event → events.ndjson
   (copy x,y,button,time,            Screenshot (see timing)
    foreground hwnd) return fast     Build event record
-WH_KEYBOARD_LL callback ─enqueue─▶  TypingAggregator
+WH_KEYBOARD_LL callback ─enqueue─▶  blocklist, then focus UIA    ──▶   type event (text null)
+  (classify; plain keys enqueue     TypingAggregator
+   a marker with no vk) return fast
 ```
 
-- Windows removes hooks whose callbacks are slow (`LowLevelHooksTimeout`). Callbacks only copy data into a `Channel<RawMouseInput>` and return.
-- The hook thread needs its own message loop (`GetMessage` loop). `LowLevelMouseHook` is that thread. `OnMouse` copies x, y, the button message, `DateTimeOffset.UtcNow`, and the foreground hwnd (`GetForegroundWindow`), then `TryWrite`s. It does not call UI Automation, BitBlt, or the disk.
-- The worker is a single consumer (`ClickCaptureProcessor`), so events stay in order. The hook is installed on Record and Resume, and removed on Pause, Stop, and Quit.
+- Windows removes hooks whose callbacks are slow (`LowLevelHooksTimeout`). Both callbacks only copy data into one `Channel<RawInput>` and return. The channel does not carry a virtual key, a scan code, or characters.
+- The hook thread needs its own message loop (`GetMessage` loop). `LowLevelInputHook` is that thread and installs `WH_MOUSE_LL` and `WH_KEYBOARD_LL` together. `OnMouse` copies x, y, the button message, `DateTimeOffset.UtcNow`, and the foreground hwnd (`GetForegroundWindow`), then `TryWrite`s. `OnKeyboard` (`LowLevelInputHook.cs`) classifies the key with integer compares and `GetAsyncKeyState` (modifier bits only). A plain character is queued as a typing marker. A combo is queued as a flag plus whether it is Enter or Tab (those flush typing). Neither item contains the virtual key. The callback does not call UI Automation, BitBlt, or the disk.
+- The worker is a single consumer, so clicks and keys stay in order. Both hooks are installed on Record and Resume, and removed together on Pause, Stop, and Quit. While recording, the worker also checks the foreground process about every 250 ms so the badge can follow a blocklisted app without a click. That check is not in the hook callback.
 
 ## Screenshot timing
 
@@ -67,27 +69,29 @@ var el = automation.FromPoint(new Point(x, y));
 
 ## Keyboard / typing
 
-- **Key combos** (any key with Ctrl, Alt or Win held; F-keys; Enter; Esc; Tab) → `keyCombo` event, e.g. `"Ctrl+S"`. These are safe to record.
-- **Plain characters** → `TypingAggregator`, keyed by the focused element (UIA `FocusedElement` at the first keystroke):
-  - It flushes one `type` event on focus change, click, Enter/Tab, or 3 s idle.
-  - The event stores the element info and `charCount`, and **not the text** unless `captureTypedText` is on.
-  - `SessionWriter` does not read that setting. It rejects a non-null `text`, and crash recovery writes `text: null`, so a session folder produced here cannot contain typed text. `charCount` is not a `session.json` field (SPEC §6) and is not written.
-  - If the focused element `IsPassword` is true, the text is never stored, whatever the setting.
-- Shift/Caps state isn't needed when the text isn't stored.
+Plain characters never leave the hook callback. The callback uses the virtual key only to classify the key, then drops it. The channel item is an opaque typing marker. There is no `captureTypedText` switch. `text` is always null. The Value pattern, text pattern, and LegacyIAccessible value are not read on the focus lookup either.
+
+- **Typing** → `TypingAggregator`, keyed by the focused element (UIA `FocusedElement` on the worker, 300 ms timeout, same as a click). The worker asks for the focused element on each typing pulse so a move to another field can flush. The stored element is the snapshot from when that field was first identified. Later pulses in the same field do not replace it, so a name that tracks the control's text is not refreshed while typing. The field key is the UIA runtime id when one exists, otherwise control type, automation id, class, and bounds. The accessible name is not part of the key.
+  - One `type` event is flushed on focus change, click, Enter, Tab, 3 s idle, Pause, or Stop. `t` is the first keystroke, not the flush time. A focus lookup that times out does not split the open field.
+  - The event stores the element and the window. `button`, `screen`, and `shot` are null. There is no screenshot for typing.
+  - `charCount` is not a `session.json` field (SPEC §6) and is not written.
+  - Password fields use the same path. `PasswordNames` blanks `element.name` (and that same string in `parentChain`) before the event is written. `isPassword` stays true. `text` stays null.
+- **Key combos** are recognized, not written. A combo is any key with Ctrl, Alt, or Win held, and also F-keys, Enter, Esc, and Tab with or without Shift. `KeyComboFormat` can render that as `Ctrl+S` (modifier order Ctrl, Shift, Alt, Win, then the key). SPEC §6 has no field for that string. `text` is only described for `type` events, and `SessionWriter` rejects a non-null `text`. A `keyCombo` event is therefore not appended. Enter and Tab still flush the open `type` event. This is waiting on a schema decision (see the T-006 handoff).
+- **Not a combo:** Shift alone, and Shift plus a letter or digit (that is typing). **AltGr** is Ctrl+Alt on a printable key, including when Shift is also down. Those key-downs stay typing markers, so they do not become combos. The same rule treats a US-layout Ctrl+Alt+letter as typing, so that chord is not a combo either. Ctrl+Alt+F4 is still classified as a combo. **Repeats:** another key-down of a combo while that key is held is ignored. Repeats of a typing key only keep the open field alive. **Injected keys** (`LLKHF_INJECTED`) are ignored. **Our hotkeys** are ignored: the configured record and pause chords, which default to Ctrl+Shift+R and Ctrl+Shift+P. **Our own windows** (same process, not click-through) ignore keys and flush any field that was open.
 
 ## Ignore list
 
-- Clicks on the recorder's own windows (tray menu, badge, hotkey window): same process, and not click-through. Settings is not built yet; the same process check will cover it.
-- Processes in the blocklist (default: `KeePass.exe`, `1Password.exe`, `Bitwarden.exe`, `LastPass.exe`). Clicks there are dropped and the badge shows "Paused (blocked app)". Not implemented yet.
-- Clicks on the taskbar or desktop are **kept** (users switch apps that way) but tagged `window.process = "explorer.exe"`.
+- Clicks and keys on the recorder's own windows (tray menu, badge, hotkey window): same process, and not click-through. Settings is not built yet; the same process check will cover it. A click or key there flushes typing that was open in the previous field and is not itself recorded.
+- Processes in the blocklist. The default is `KeePass.exe`, `1Password.exe`, `Bitwarden.exe`, and `LastPass.exe`, compared case-insensitively on the file name, with or without `.exe`. While the foreground process or the clicked process is on the list, clicks and keys are dropped, no screenshot is taken, and no focus lookup runs. Typing that was already open in the previous app is flushed first. The badge shows `Paused (blocked app)` and returns to `● Recording` when the foreground app is no longer on the list. User pause still shows `Paused`.
+- Clicks on the taskbar or desktop are **kept** (users switch apps that way) but tagged `window.process = "explorer.exe"`, unless that click's foreground or target process is blocklisted.
 
 ## Session lifecycle
 
 What the tray does now:
 
-1. **Record:** `RecordingSession` moves Idle → Recording and calls `SessionWriter.StartAsync` for `%LOCALAPPDATA%\SopRecorder\sessions\session-<uuid>\`. That creates `shots/` and appends one header line to `events.ndjson` (`schemaVersion`, `sessionId`, `recorderVersion`, `startedAt`, `machine`, `endedAt: null`, `events: []`). `session.json` is not created yet. The mouse hook is installed after the session is open. Each click while Recording is a line in `events.ndjson` (the writer assigns `index` from 1) and, unless a rapid click reuses the previous file, the next `shots/NNNN.png`. `text` is always null.
-2. **Pause/Resume:** Recording ↔ Paused. The hook is removed on pause and installed again on resume. No `pause` marker is written (`pause` is not a SPEC §6 event type). Clicks while paused are not screenshotted and not appended.
-3. **Stop:** the hook is removed first and clicks already queued are written, then `events.ndjson` is read and `session.json` is written (temp file in the same directory, then rename). `endedAt` is the stop time. Quit while a session is active does the same, then exits. Zip, upload, and the "Processing…" toast are a later ticket.
+1. **Record:** `RecordingSession` moves Idle → Recording and calls `SessionWriter.StartAsync` for `%LOCALAPPDATA%\SopRecorder\sessions\session-<uuid>\`. That creates `shots/` and appends one header line to `events.ndjson` (`schemaVersion`, `sessionId`, `recorderVersion`, `startedAt`, `machine`, `endedAt: null`, `events: []`). `session.json` is not created yet. The mouse and keyboard hooks are installed together after the session is open. Each click while Recording is a line in `events.ndjson` (the writer assigns `index` from 1) and, unless a rapid click reuses the previous file, the next `shots/NNNN.png`. A finished field is a `type` line with `"text": null`. `text` is always null.
+2. **Pause/Resume:** Recording ↔ Paused. Pause removes both hooks and flushes an open `type` event while the phase is still Recording, then changes phase. Resume installs both hooks again. No `pause` marker is written (`pause` is not a SPEC §6 event type). Clicks and keys while paused are not screenshotted and not appended.
+3. **Stop:** both hooks are removed first, queued clicks are written, and an open `type` event is flushed, then `events.ndjson` is read and `session.json` is written (temp file in the same directory, then rename). `endedAt` is the stop time. Quit while a session is active does the same, then exits. Zip, upload, and the "Processing…" toast are a later ticket.
 4. **Crash safety:** on startup, recover each direct child of the sessions folder that has `events.ndjson` but no `session.json`. Skip a folder that already has `session.json`, and do not report that skip as an error. Recovery drops a truncated last line, keeps every earlier line, and publishes `session.json` with the same atomic rename. **Decided:** a session rebuilt by crash recovery stores `endedAt` = null. No end time is invented — not the last event's `t`, and not the time recovery runs. A header-only log recovers as an empty event list. If recovery fails, the app shows a tray notice and still starts.
 
 Screenshot bytes from the caller are saved as `shots/0001.png`, `shots/0002.png`, … and are not decoded or annotated. Highlights are not drawn into the PNG.
@@ -100,7 +104,7 @@ The app is a tray process (`ShutdownMode` is `OnExplicitShutdown`, no main windo
 
 Hotkeys default to `Ctrl+Shift+R` (record/stop) and `Ctrl+Shift+P` (pause/resume). `Ctrl+Shift+R` starts from Idle and stops from Recording or Paused. `Ctrl+Shift+P` does nothing while Idle. They are read from `%LOCALAPPDATA%\SopRecorder\settings.json` when that file exists (`hotkeyRecord`, `hotkeyPause`). A missing file uses the defaults. There is no settings window. If `RegisterHotKey` fails, the app shows a tray notification and keeps running; the menu still works.
 
-While the session is recording, an always-on-top badge reads `● Recording`. While paused it reads `Paused`. It is hidden when stopped. The window is click-through (`WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) and excluded from capture with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE = 0x11)`. If that call fails, the badge stays on screen (recording has to stay visible) and a tray notification says it could not be hidden from screenshots.
+While the session is recording, an always-on-top badge reads `● Recording`. While the foreground app is on the blocklist it reads `Paused (blocked app)`, and it goes back to `● Recording` when focus leaves that app. While the user has paused it reads `Paused`. It is hidden when stopped. The window is click-through (`WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) and excluded from capture with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE = 0x11)`. If that call fails, the badge stays on screen (recording has to stay visible) and a tray notification says it could not be hidden from screenshots.
 
 `machine.os` in the header is `Windows {major}.{minor}.{build}`, plus the registry value `DisplayVersion` when it looks like `23H2`. `machine.monitors` come from the current displays: bounds in physical pixels, scale = effective DPI / 96. If the DPI call fails, that monitor's scale is stored as 1. The primary monitor is id 0.
 
@@ -125,7 +129,9 @@ While the session is recording, an always-on-top badge reads `● Recording`. Wh
 ```
 `captureTypedText` is **not** a local setting. It comes from the workspace (API) so users can't turn it on by themselves.
 
-The tray reads `hotkeyRecord` and `hotkeyPause` only. Other keys in this file are not applied yet. A missing file, or a hotkey value that is not a modifier plus a key, uses the default for that hotkey. The app does not write the file. A hotkey string is modifiers (`Ctrl` / `Control`, `Shift`, `Alt`, `Win` / `Windows`) and one key (`A`–`Z`, `0`–`9`, or `F1`–`F24`), joined with `+`. At least one modifier is required.
+The tray reads `hotkeyRecord`, `hotkeyPause`, and `blocklist` once at startup. It does not create the file, write it, or start with Windows. A missing file uses Ctrl+Shift+R, Ctrl+Shift+P, and the default blocklist. A missing `blocklist` key also uses that default. An empty array blocks nothing. A value that is not an array of process names, or an array with no usable names, uses the default and shows a tray notice. Other keys in this file (`apiBaseUrl`, `keepLocalDays`, `screenshotFormat`) are not applied. A hotkey value that is not a modifier plus a key uses the default for that hotkey. A hotkey string is modifiers (`Ctrl` / `Control`, `Shift`, `Alt`, `Win` / `Windows`) and one key (`A`–`Z`, `0`–`9`, or `F1`–`F24`), joined with `+`. At least one modifier is required.
+
+To block another app, create `%LOCALAPPDATA%\SopRecorder\settings.json` before starting the recorder (next to the sessions folder's parent) and restart the app. Example: `"blocklist": ["KeePass.exe", "notepad.exe"]`. Matching is on the file name only.
 
 ## DPI and multiple monitors
 

@@ -9,6 +9,8 @@ public static class SessionStateMachine
 
     public const string PausedBadgeText = "Paused";
 
+    public const string BlockedAppBadgeText = "Paused (blocked app)";
+
     /// <summary>
     /// Returns false for a command the phase does not allow. <paramref name="next"/> is
     /// <paramref name="phase"/> in that case.
@@ -69,13 +71,24 @@ public static class SessionStateMachine
     /// <summary>
     /// Null when the badge must be hidden (idle / stopped).
     /// </summary>
-    public static string? BadgeText(SessionPhase phase) => phase switch
+    public static string? BadgeText(SessionPhase phase) => BadgeText(phase, blockedApp: false);
+
+    /// <summary>
+    /// While recording, a blocklisted foreground app replaces the recording caption.
+    /// Pause and idle keep their own captions.
+    /// </summary>
+    public static string? BadgeText(SessionPhase phase, bool blockedApp)
     {
-        SessionPhase.Idle => null,
-        SessionPhase.Recording => RecordingBadgeText,
-        SessionPhase.Paused => PausedBadgeText,
-        _ => throw Unknown(phase),
-    };
+        if (phase == SessionPhase.Recording && blockedApp)
+            return BlockedAppBadgeText;
+        return phase switch
+        {
+            SessionPhase.Idle => null,
+            SessionPhase.Recording => RecordingBadgeText,
+            SessionPhase.Paused => PausedBadgeText,
+            _ => throw Unknown(phase),
+        };
+    }
 
     /// <summary>
     /// Red tray icon for the whole active session, including pause. Grey only when idle.

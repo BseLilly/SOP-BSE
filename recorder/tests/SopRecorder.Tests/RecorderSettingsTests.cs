@@ -17,10 +17,16 @@ public class RecorderSettingsTests
         Assert.Equal(HotkeyChord.PauseDefault, loaded.Settings.HotkeyPause);
         Assert.Equal("Ctrl+Shift+R", loaded.Settings.HotkeyRecord.ToString());
         Assert.Equal("Ctrl+Shift+P", loaded.Settings.HotkeyPause.ToString());
+        Assert.True(loaded.Settings.Blocklist.Matches("keepass.exe"));
+        Assert.True(loaded.Settings.Blocklist.Matches("1Password"));
+        Assert.True(loaded.Settings.Blocklist.Matches("BITWARDEN.EXE"));
+        Assert.True(loaded.Settings.Blocklist.Matches(@"C:\Program Files\LastPass\LastPass.exe"));
+        Assert.False(loaded.Settings.Blocklist.Matches("notepad.exe"));
+        Assert.False(loaded.Settings.Blocklist.Matches("KeePassHelper.exe"));
     }
 
     [Fact]
-    public void Settings_file_overrides_only_the_hotkeys_it_sets()
+    public void Settings_file_overrides_the_hotkey_and_blocklist_it_sets()
     {
         using var root = new TempSessionRoot();
         var path = Path.Combine(root.Path, "settings.json");
@@ -38,6 +44,51 @@ public class RecorderSettingsTests
         Assert.Null(loaded.Notice);
         Assert.Equal(HotkeyChord.Parse("Alt+F9"), loaded.Settings.HotkeyRecord);
         Assert.Equal(HotkeyChord.PauseDefault, loaded.Settings.HotkeyPause);
+        Assert.True(loaded.Settings.Blocklist.Matches("KeePass.exe"));
+        Assert.False(loaded.Settings.Blocklist.Matches("Bitwarden.exe"));
+        Assert.False(loaded.Settings.Blocklist.Matches("1Password.exe"));
+    }
+
+    [Fact]
+    public void Missing_blocklist_keeps_the_default_list()
+    {
+        using var root = new TempSessionRoot();
+        var path = Path.Combine(root.Path, "settings.json");
+        File.WriteAllText(path, """{ "hotkeyPause": "Ctrl+Shift+P" }""");
+
+        var loaded = RecorderSettings.Load(path);
+
+        Assert.Null(loaded.Notice);
+        Assert.Equal(ProcessBlocklist.Default, loaded.Settings.Blocklist);
+    }
+
+    [Fact]
+    public void Empty_blocklist_blocks_nothing()
+    {
+        using var root = new TempSessionRoot();
+        var path = Path.Combine(root.Path, "settings.json");
+        File.WriteAllText(path, """{ "blocklist": [] }""");
+
+        var loaded = RecorderSettings.Load(path);
+
+        Assert.Null(loaded.Notice);
+        Assert.False(loaded.Settings.Blocklist.Matches("KeePass.exe"));
+        Assert.False(loaded.Settings.Blocklist.Matches("notepad.exe"));
+    }
+
+    [Fact]
+    public void Invalid_blocklist_uses_the_default_list()
+    {
+        using var root = new TempSessionRoot();
+        var path = Path.Combine(root.Path, "settings.json");
+        File.WriteAllText(path, """{ "blocklist": { "nope": true } }""");
+
+        var loaded = RecorderSettings.Load(path);
+
+        Assert.Equal(ProcessBlocklist.Default, loaded.Settings.Blocklist);
+        Assert.NotNull(loaded.Notice);
+        Assert.Contains("blocklist", loaded.Notice);
+        Assert.DoesNotContain("nope", loaded.Notice);
     }
 
     [Fact]

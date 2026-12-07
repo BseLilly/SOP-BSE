@@ -39,13 +39,14 @@ Fill in the real apps from SPEC §11 Q1. Record the same short script (5–15 ac
 
 **Recorder (xUnit)**
 - Screen → screenshot coordinate conversion (including negative origins and 100/125/150/200% scale) — `ScreenshotCoordinateTests`
-- TypingAggregator flush rules
-- Key combo formatting
+- TypingAggregator flush rules (`TypingAggregatorTests`): focus change, click, Enter, Tab, 3 s idle, pause, stop; a timeout does not split the field; `text` is null; no `charCount`; a password field's name is removed before the event is written
+- Key combo formatting and exclusion (`KeyComboTests`): `Ctrl+S` order, Shift is not a combo, AltGr printable keys stay typing, Ctrl+Shift+R and Ctrl+Shift+P (and a remapped record chord) are ignored, key-up / injected / combo-repeat are ignored. The formatted string is not written to a session (SPEC §6 has no field for it)
+- Process blocklist (`RecorderSettingsTests`, `BlockedCaptureTests`): default names match case-insensitively; a blocklisted click or key stores nothing and takes no screenshot; the previous field is still flushed; combo keys are not appended as `keyCombo`
 - `session.json` round-trip against the SPEC §6 example (`Spec_example_round_trip` reads `SPEC.md`). Round-trip against `samples/` arrives with the sample sessions.
 - Session writer: atomic `session.json` publish, and crash recovery from a truncated `events.ndjson`
 - Session state machine: valid and invalid transitions, record/stop and pause/resume toggles, menu enablement, badge text (`SessionStateMachineTests`)
 - Recovery scan: a direct child with `events.ndjson` and no `session.json` is selected; a folder that already has `session.json` is skipped (`RecoveryScanTests`)
-- Mouse capture (`ClickCaptureProcessorTests`, `ElementNameResolverTests`, `ElementLabelTests`, `ClickPointClampTests`, `ScreenshotReuseTests`): name fallback order; `labelSource` none on timeout or a missing element; rapid-click screenshot reuse under 150 ms in the same window; exclusive-edge clamp and far clicks falling back to the virtual screen; clicks on the recorder's own windows ignored; no capture and no event while paused or idle. `shot.click` goes through `ScreenshotCoordinates`.
+- Mouse capture (`ClickCaptureProcessorTests`, `ElementNameResolverTests`, `ElementLabelTests`, `ClickPointClampTests`, `ScreenshotReuseTests`): name fallback order; `labelSource` none on timeout or a missing element; rapid-click screenshot reuse under 150 ms in the same window; exclusive-edge clamp and far clicks falling back to the virtual screen; clicks on the recorder's own windows ignored; no capture and no event while paused or idle. `shot.click` goes through `ScreenshotCoordinates`. Blocklisted clicks are covered by `BlockedCaptureTests`.
 
 **Web (Vitest)**
 - zod schema for each `schemaVersion`
