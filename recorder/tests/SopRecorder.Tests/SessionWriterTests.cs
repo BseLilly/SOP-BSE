@@ -128,23 +128,28 @@ public class SessionWriterTests
     public async Task Append_rejects_non_null_text()
     {
         using var root = new TempSessionRoot();
-        await using var writer = await RecordingFactory.StartAsync(root.Path);
         var secret = new string('x', 32);
+        string logPath;
+        await using (var writer = await RecordingFactory.StartAsync(root.Path))
+        {
+            var rejected = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                writer.AppendEventAsync(RecordingFactory.Click() with { Text = secret }));
+            Assert.Equal(TypedText.RejectionMessage, rejected.Message);
+            Assert.DoesNotContain(secret, rejected.Message);
 
-        var rejected = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            writer.AppendEventAsync(RecordingFactory.Click() with { Text = secret }));
-        Assert.Equal(TypedText.RejectionMessage, rejected.Message);
-        Assert.DoesNotContain(secret, rejected.Message);
+            var serialize = Assert.Throws<InvalidOperationException>(() =>
+                SessionJson.SerializeEvent(RecordingFactory.Click() with { Text = secret }));
+            Assert.DoesNotContain(secret, serialize.Message);
 
-        var serialize = Assert.Throws<InvalidOperationException>(() =>
-            SessionJson.SerializeEvent(RecordingFactory.Click() with { Text = secret }));
-        Assert.DoesNotContain(secret, serialize.Message);
+            var stored = await writer.AppendEventAsync(RecordingFactory.Click());
+            Assert.Equal(1, stored.Index);
+            Assert.Null(stored.Text);
+            logPath = Path.Combine(writer.SessionDirectory, SessionWriter.EventLogFileName);
+        }
 
-        var stored = await writer.AppendEventAsync(RecordingFactory.Click());
-        Assert.Equal(1, stored.Index);
-        Assert.Null(stored.Text);
-
-        var log = await File.ReadAllTextAsync(Path.Combine(writer.SessionDirectory, SessionWriter.EventLogFileName));
+        // File.ReadAllText opens with FileShare.Read, which Windows refuses while a writer
+        // still holds the log. The handle is closed above.
+        var log = await File.ReadAllTextAsync(logPath);
         Assert.DoesNotContain(secret, log);
         Assert.Contains("\"text\":null", log, StringComparison.Ordinal);
     }
