@@ -34,7 +34,7 @@ User confirmed 2026-12-07: .NET 10, keep privacy defaults, code-signing cert def
 ## Handoff
 
 ## Handoff — T-001
-**Result:** Partially done (all file changes made and verified locally; PR not opened, see Blocked)
+**Result:** Done
 
 ### What changed
 - `README copy.md` → `README.md` (git rename). Inside it: `.NET 8` → `.NET 10` in the repo tree line and the Quickstart "Recorder (Windows, .NET 10 SDK)" line; tree column alignment kept.
@@ -57,14 +57,14 @@ User confirmed 2026-12-07: .NET 10, keep privacy defaults, code-signing cert def
   No hits in README.md, CLAUDE.md, SPEC.md, docs/RECORDER.md, docs/TESTING.md or TASKS.md (TASKS.md had none to begin with).
 - [x] SPEC.md §6 example parses: extracting the ```json block under **session.json** and piping it to `python3 -m json.tool` → exit 0. (Same extraction on main @ c376bd3 fails: `Expecting property name enclosed in double quotes: line 12 column 46 (char 385)`.)
 - [x] `ls README.md "README copy.md"` → `README.md` exists; `ls: cannot access 'README copy.md': No such file or directory`.
-- [ ] PR against main: **not opened.** Branch `t-001-repo-housekeeping` was created on GitHub at c376bd3, but it has no commits yet, so a PR can't be opened.
+- [x] PR opened against main: https://github.com/BseLilly/SOP-BSE/pull/1
 
 ### Deviations from the ticket
 - SPEC.md §5.1: dropped the `[ASSUMPTION]` tag on the language line since .NET 10 is now a user decision. Easy to put back if the PM wants it to stay until the ADR is written.
 - AGENTS.md §2 says the Dev must not edit `SPEC.md`. This ticket explicitly asked for SPEC.md §5.1/§6 edits, so I made them and touched nothing else in SPEC.md.
 
 ### Blocked / Questions for PM
-1. **No way to push commits from the Dev's environment.** The GitHub connector can read files, create branches and open PRs, but it has no create/update/delete-file or push tool. `gh` is not logged in and plain `git push` has no credentials (`fatal: could not read Username for 'https://github.com'`). I tried both routes (connector, then git push); both failed. Options: (a) the user or a Cursor cloud agent with repo write access applies the ready patch (`git am T-001.patch`) and pushes to `t-001-repo-housekeeping`, then the PR opens; (b) the user runs `gh auth login` on the Dev box so future tickets can push directly; (c) the user applies the changes by hand. **Recommend (b)** for future tickets, with (a) for this one.
+1. **No way to push commits from the Dev's environment.** The GitHub connector can read files, create branches and open PRs, but it has no create/update/delete-file or push tool. `gh` is not logged in and plain `git push` has no credentials (`fatal: could not read Username for 'https://github.com'`). I tried both routes (connector, then git push); both failed. Options: (a) the user or a Cursor cloud agent with repo write access applies the ready patch (`git am T-001.patch`) and pushes to `t-001-repo-housekeeping`, then the PR opens; (b) the user runs `gh auth login` on the Dev box so future tickets can push directly; (c) the user applies the changes by hand. **Recommend (b)** for future tickets, with (a) for this one. Note: the PR was opened through a cloud agent.
 2. ADR-002 in docs/DECISIONS.md still says .NET 8 (lines 13 and 16). The PM owns that file. Suggest updating ADR-002 or adding a new ADR that replaces it: ".NET 10 (net10.0-windows), user decision 2026-12-07, .NET 8 support ended Nov 10, 2026."
 
 ### Suggested follow-ups
