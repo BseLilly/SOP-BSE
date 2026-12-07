@@ -45,7 +45,7 @@ You need a Windows PC. The build below is the one from this pull request, not a 
 
 1. Open this pull request on GitHub.
 2. Open the **Checks** tab.
-3. Click the **build-and-test** check. That opens the windows-latest run for this pull request's head (https://github.com/BseLilly/SOP-BSE/actions/runs/47917802471).
+3. Click the **build-and-test** check. That opens the windows-latest run for this pull request (https://github.com/BseLilly/SOP-BSE/actions/runs/47918125181).
 4. On the run's **Summary** page, scroll to **Artifacts** and download **SopRecorder**.
 5. Unzip it. You should see `SopRecorder.App.exe`.
 6. If Windows says the app needs a runtime, install the **.NET 10 desktop runtime** (the desktop one, not only the SDK) from Microsoft, then try the exe again.
@@ -139,4 +139,4 @@ Hook callback for review: `recorder/src/SopRecorder.App/Hooks/LowLevelMouseHook.
 - Middle and X buttons stay dropped for M1. `docs/RECORDER.md` has the known-limit line. The double-click rule is unchanged.
 - Manual step 3 names the **build-and-test** check and links the windows-latest run above. If Chrome or Edge page elements have no names, relaunch with `--force-renderer-accessibility` (ticket step 9 and `docs/TESTING.md`).
 - `parentChain` wording is now "checks up to 4 ancestors and keeps the named ones".
-- Linux and Windows `build-and-test`: 0 warnings, 99 tests passed. The windows-latest run for the head that contains this follow-up is https://github.com/BseLilly/SOP-BSE/actions/runs/47917802471 (commit `5177933`).
+- Linux and Windows `build-and-test`: 0 warnings, 99 tests passed. windows-latest run: https://github.com/BseLilly/SOP-BSE/actions/runs/47918125181 (commit `93952cb`).
