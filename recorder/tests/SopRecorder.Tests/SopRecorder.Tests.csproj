@@ -20,4 +20,8 @@
     <ProjectReference Include="..\..\src\SopRecorder.Core\SopRecorder.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\..\SPEC.md" Link="SPEC.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

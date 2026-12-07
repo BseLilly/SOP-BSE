@@ -17,16 +17,16 @@ recorder/
 └── tests/SopRecorder.Tests/    # xUnit, net10.0, references Core
 ```
 
-These Core folders are added with the features that need them, not in the scaffold: `Hooks/` (MouseHook, KeyboardHook), `Capture/` (ElementInspector, ScreenCapturer), `Session/` (SessionWriter, models matching session.json), `Typing/` (TypingAggregator), `Upload/` (UploadQueue, ApiClient), `Config/` (Settings, Blocklist). The settings window and recording badge land in `SopRecorder.App` the same way.
+`Session/` (models matching `session.json`, `SessionWriter`) and `Coordinates/` (`ScreenshotCoordinates`) are in Core. These Core folders are still added with the features that need them: `Hooks/` (MouseHook, KeyboardHook), `Capture/` (ElementInspector, ScreenCapturer), `Typing/` (TypingAggregator), `Upload/` (UploadQueue, ApiClient), `Config/` (Settings, Blocklist). The settings window and recording badge land in `SopRecorder.App` the same way.
 
-**Packages (not referenced yet):** `FlaUI.UIA3`, `H.NotifyIcon.Wpf` (tray), `System.Text.Json`. The test project references `Microsoft.NET.Test.Sdk`, `xunit` and `xunit.runner.visualstudio`.
+**Packages (not referenced yet):** `FlaUI.UIA3`, `H.NotifyIcon.Wpf` (tray). Session JSON uses `System.Text.Json` from the shared framework (source generator); Core does not add a package reference for it. The test project references `Microsoft.NET.Test.Sdk`, `xunit` and `xunit.runner.visualstudio`.
 
 ## Threading model (important)
 
 ```
 Hook thread (message loop)          Worker thread                     Writer
 ─────────────────────────           ─────────────                     ──────
-WH_MOUSE_LL callback ──enqueue──▶   UIA FromPoint(x,y)          ──▶   PNG + event → session.json
+WH_MOUSE_LL callback ──enqueue──▶   UIA FromPoint(x,y)          ──▶   PNG + event → events.ndjson
   (copy x,y,button,time,            Screenshot (see timing)
    foreground hwnd) return fast     Build event record
 WH_KEYBOARD_LL callback ─enqueue─▶  TypingAggregator
@@ -67,6 +67,7 @@ var el = automation.FromPoint(new Point(x, y));
 - **Plain characters** → `TypingAggregator`, keyed by the focused element (UIA `FocusedElement` at the first keystroke):
   - It flushes one `type` event on focus change, click, Enter/Tab, or 3 s idle.
   - The event stores the element info and `charCount`, and **not the text** unless `captureTypedText` is on.
+  - `SessionWriter` does not read that setting. It rejects a non-null `text`, and crash recovery writes `text: null`, so a session folder produced here cannot contain typed text. `charCount` is not a `session.json` field (SPEC §6) and is not written.
   - If the focused element `IsPassword` is true, the text is never stored, whatever the setting.
 - Shift/Caps state isn't needed when the text isn't stored.
 
@@ -78,10 +79,12 @@ var el = automation.FromPoint(new Point(x, y));
 
 ## Session lifecycle
 
-1. **Record:** create `%LOCALAPPDATA%\SopRecorder\sessions\session-<uuid>\`, write the `session.json` header, start the hooks.
-2. **Pause/Resume:** unhook / rehook; add a `{"type":"pause"}` marker event.
-3. **Stop:** flush typing, write the final `session.json` (atomic write: temp file + rename), zip it, enqueue the upload, show a toast "Processing… open in browser" with a link.
-4. Crash safety: append events to `events.ndjson` as they happen, and build `session.json` on Stop. On startup, recover any folder that has `events.ndjson` but no `session.json`.
+1. **Record:** create `%LOCALAPPDATA%\SopRecorder\sessions\session-<uuid>\` and `shots/`. Append one header line to `events.ndjson` (`schemaVersion`, `sessionId`, `recorderVersion`, `startedAt`, `machine`, `endedAt: null`, `events: []`). `session.json` is not created yet. Start the hooks.
+2. **Each event:** append one JSON line to `events.ndjson` and flush it. The writer assigns `index` starting at 1. Screenshot bytes from the caller are saved as `shots/0001.png`, `shots/0002.png`, … and are not decoded or annotated. **Pause/Resume** (unhook / rehook, `{"type":"pause"}` marker) is still the intended lifecycle; `pause` is not a SPEC §6 `type`, so the writer does not emit it.
+3. **Stop:** flush typing (typing aggregation is a later ticket), read `events.ndjson`, write the final `session.json` (full temp file in the same directory, then rename), zip it, enqueue the upload, show a toast "Processing… open in browser" with a link. `endedAt` is the stop time.
+4. **Crash safety:** on startup, recover any folder that has `events.ndjson` but no `session.json`. Recovery drops a truncated last line, keeps every earlier line, and publishes `session.json` with the same atomic rename. `endedAt` is null (`CrashRecoveryEndedAt`): the recording never stopped. A header-only log recovers as an empty event list.
+
+`events.ndjson` is the crash log. SPEC §6's folder is `session.json` plus `shots/`; the log is not part of that document.
 
 ## Upload
 
@@ -107,5 +110,6 @@ var el = automation.FromPoint(new Point(x, y));
 ## DPI and multiple monitors
 
 - The manifest declares Per-Monitor V2, so hook coordinates and UIA bounds are both in physical pixels.
-- Store `monitor.scale` for each monitor in the session header.
-- `shot.click` = screen point minus `shot.captureBounds` origin. Unit-test this with negative-origin monitors (monitor to the left of the primary).
+- Store `monitor.scale` for each monitor in the session header (1 = 100%, 1.25 = 125%, 1.5 = 150%, 2 = 200%, or another positive finite factor).
+- Bounds arrays are `[x, y, width, height]` in physical pixels. The SPEC element example `[1170, 372, 80, 30]` is a width and height.
+- `shot.click` = virtual-screen point minus the capture origin (`ScreenshotCoordinates.ToScreenshotPixel`). Use the monitor bounds when the shot is the whole monitor. The scale is stored and is not multiplied or divided in, including at 100/125/150/200%. A monitor left of or above the primary has a negative origin; the subtraction still uses that origin. The right and bottom edges of a monitor are exclusive so adjacent displays do not both claim the shared edge.

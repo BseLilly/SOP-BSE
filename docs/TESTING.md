@@ -38,10 +38,11 @@ Fill in the real apps from SPEC §11 Q1. Record the same short script (5–15 ac
 ## Unit tests
 
 **Recorder (xUnit)**
-- Screen → screenshot coordinate conversion (including negative origins and scale factors)
+- Screen → screenshot coordinate conversion (including negative origins and 100/125/150/200% scale) — `ScreenshotCoordinateTests`
 - TypingAggregator flush rules
 - Key combo formatting
-- `session.json` round-trip against `samples/`
+- `session.json` round-trip against the SPEC §6 example (`Spec_example_round_trip` reads `SPEC.md`). Round-trip against `samples/` arrives with the sample sessions.
+- Session writer: atomic `session.json` publish, and crash recovery from a truncated `events.ndjson`
 
 **Web (Vitest)**
 - zod schema for each `schemaVersion`
