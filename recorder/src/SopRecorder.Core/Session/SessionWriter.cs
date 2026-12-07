@@ -94,7 +94,8 @@ public sealed class SessionWriter : IAsyncDisposable
     /// <summary>
     /// Appends one event. <paramref name="sessionEvent"/>'s index is replaced with the
     /// next 1-based index. A non-null <see cref="SessionEvent.Text"/> is rejected and
-    /// nothing is written.
+    /// nothing is written. A password element's name is cleared first
+    /// (<see cref="PasswordNames.Clear"/>), whichever fallback produced it.
     /// </summary>
     public async Task<SessionEvent> AppendEventAsync(
         SessionEvent sessionEvent,
@@ -107,7 +108,7 @@ public sealed class SessionWriter : IAsyncDisposable
         try
         {
             ThrowIfClosed();
-            var stored = sessionEvent with { Index = _nextIndex };
+            var stored = PasswordNames.Clear(sessionEvent) with { Index = _nextIndex };
             var line = SessionJson.SerializeEvent(stored);
             try
             {

@@ -47,20 +47,21 @@ The screenshot must show the screen **before** the click changes it (the button 
 
 **API:** GDI `BitBlt` from the screen DC (`SRCCOPY | CAPTUREBLT`), then PNG. The screen DC is the composed desktop, so DWM-drawn windows are included. `Windows.Graphics.Capture` is not used. Exclusive-fullscreen DirectX can still come out black.
 
-**Mouse buttons:** left-down → `click`. Right-down → `rightClick`. A second left-down inside the system double-click time and distance, or `WM_LBUTTONDBLCLK`, → `doubleClick` (the first event stays `click`). Middle and X buttons are not stored.
+**Mouse buttons:** left-down → `click`. Right-down → `rightClick`. A second left-down inside the system double-click time and distance, or `WM_LBUTTONDBLCLK`, → `doubleClick` (the first event stays `click`). **Known limit (M1):** middle-button and X-button clicks are dropped. They are not stored.
 
 ## Element inspection
 
 ```csharp
 var el = automation.FromPoint(new Point(x, y));
 // collect: Name, ControlType, AutomationId, ClassName, BoundingRectangle, IsPassword
-// parentChain: walk up to 4 ancestors using ControlViewWalker, keep named ones
+// parentChain: checks up to 4 ancestors and keeps the named ones
 ```
 
 - Wrap in a timeout (≈300 ms) on a dedicated STA thread (`FlaUiElementLookup`). Some apps hang UIA calls. The worker stops waiting and keeps the click; it does not start a second UIA call on top of a hung one.
 - If `Name` is empty, try in this order: `LegacyIAccessible.Name` (accName), `HelpText`, the name of the labeling element (`LabeledBy`), then the first named child. Otherwise set `labelSource: "none"`. The element is still stored when it was found.
-- The Value pattern, text pattern, and LegacyIAccessible value (accValue) are never read. `isPassword` is stored from the UIA property. A password field's typed text is not read through those patterns. UIA `Name` on some edits is already the field's current text; that string is the accessible name RECORDER.md says to collect.
-- `parentChain` walks at most 4 control-view ancestors, nearest first, and keeps the named ones. List items, tree items, and menu items also record the immediate parent's name, using the same fallbacks when the parent's `Name` is empty.
+- The Value pattern, text pattern, and LegacyIAccessible value (accValue) are never read. `isPassword` is stored from the UIA property. A password field's typed text is not read through those patterns. UIA `Name` on some edits is already the field's current text; that string is what the fallbacks resolve, including LegacyIAccessible.Name, HelpText, LabeledBy, and the first named child.
+- Approved rule: `element.name` is blanked when `isPassword` is true (passwords are never captured). The clear runs after the whole fallback chain, before the event is written to `events.ndjson` and again when `session.json` is built, including crash recovery. That same string is removed from `parentChain`. An Edit that is not a password field keeps its name.
+- `parentChain` checks up to 4 ancestors and keeps the named ones (nearest first). List items, tree items, and menu items also record the immediate parent's name, using the same fallbacks when the parent's `Name` is empty.
 - **Chromium / Edge:** `FromPoint` is the UIA client those browsers look for. Toolbar, tabs, and menus are available immediately. Page DOM names appear once Chromium has activated accessibility, often on that call or the next. The recorder does not set the system screen-reader flag. If a page has no names, start the browser with `--force-renderer-accessibility`.
 - **Elevated targets:** if the foreground or clicked process is elevated and the recorder isn't, UIA returns nothing. Detect it (`OpenProcessToken` + `TokenElevation`), and show a one-time toast per process id: "This app runs as admin. Restart the recorder as admin to capture it." The click is still stored with `labelSource: "none"`.
 

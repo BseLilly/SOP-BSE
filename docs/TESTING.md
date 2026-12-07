@@ -10,7 +10,7 @@ Fill in the real apps from SPEC §11 Q1. Record the same short script (5–15 ac
 | File Explorer | Win32 | UIA | |
 | Excel | Office | UIA | |
 | Outlook | Office | UIA | |
-| Chrome / Edge | browser | UIA (web content accessible) | |
+| Chrome / Edge | browser | UIA (web content accessible). If page elements show no names, relaunch the browser with `--force-renderer-accessibility`. | |
 | _Your app 1_ | ? | ? | |
 | _Your app 2_ | ? | ? | |
 | A Java app | Swing | UIA only with Java Access Bridge enabled; otherwise vision | |
