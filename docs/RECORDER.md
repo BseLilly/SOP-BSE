@@ -2,23 +2,24 @@
 
 ## Solution layout
 
+What is in the repo today (T-002 scaffold). `SopRecorder.Core` is `net10.0` so coordinate math, models and typing grouping can be tested on Linux. `SopRecorder.App` is `net10.0-windows` and builds on Linux because `Directory.Build.props` sets `EnableWindowsTargeting`.
+
 ```
 recorder/
 ├── SopRecorder.sln
+├── global.json                 # .NET 10 SDK feature band (10.0.400, rollForward latestFeature)
+├── Directory.Build.props       # nullable on, nullable warnings as errors, EnableWindowsTargeting
 ├── src/
-│   ├── SopRecorder.App/        # WPF tray app, settings window, recording badge
+│   ├── SopRecorder.App/        # WPF tray app. Placeholder: no main window, ShutdownMode OnExplicitShutdown
+│   │   ├── App.xaml
 │   │   └── app.manifest        # PerMonitorV2 DPI awareness
-│   └── SopRecorder.Core/
-│       ├── Hooks/              # MouseHook, KeyboardHook (SetWindowsHookEx)
-│       ├── Capture/            # ElementInspector (FlaUI UIA3), ScreenCapturer
-│       ├── Session/            # SessionWriter, models matching session.json
-│       ├── Typing/             # TypingAggregator
-│       ├── Upload/             # UploadQueue, ApiClient
-│       └── Config/             # Settings, Blocklist
-└── tests/SopRecorder.Tests/
+│   └── SopRecorder.Core/       # platform-neutral (models, coordinate math, typing grouping)
+└── tests/SopRecorder.Tests/    # xUnit, net10.0, references Core
 ```
 
-**Packages:** `FlaUI.UIA3`, `H.NotifyIcon.Wpf` (tray), `System.Text.Json`.
+These Core folders are added with the features that need them, not in the scaffold: `Hooks/` (MouseHook, KeyboardHook), `Capture/` (ElementInspector, ScreenCapturer), `Session/` (SessionWriter, models matching session.json), `Typing/` (TypingAggregator), `Upload/` (UploadQueue, ApiClient), `Config/` (Settings, Blocklist). The settings window and recording badge land in `SopRecorder.App` the same way.
+
+**Packages (not referenced yet):** `FlaUI.UIA3`, `H.NotifyIcon.Wpf` (tray), `System.Text.Json`. The test project references `Microsoft.NET.Test.Sdk`, `xunit` and `xunit.runner.visualstudio`.
 
 ## Threading model (important)
 

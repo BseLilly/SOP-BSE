@@ -1,0 +1,31 @@
+name: recorder
+
+on:
+  push:
+    paths:
+      - "recorder/**"
+      - ".github/workflows/recorder.yml"
+  pull_request:
+    paths:
+      - "recorder/**"
+      - ".github/workflows/recorder.yml"
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: recorder/global.json
+
+      - name: Build
+        working-directory: recorder
+        run: dotnet build
+
+      - name: Test
+        working-directory: recorder
+        run: dotnet test
