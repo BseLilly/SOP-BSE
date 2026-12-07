@@ -47,7 +47,7 @@ The user hits **Record**, does the task in any Windows app, and hits **Stop**. T
 ```
 
 ### 5.1 Desktop Recorder **[ASSUMPTION: Windows only]**
-- **Language:** C# / .NET 8 **[ASSUMPTION]**
+- **Language:** C# / .NET 10 (target framework `net10.0-windows`), confirmed by the user 2026-12-07
 - **UI:** System tray app (WPF), with Record / Pause / Stop and a global hotkey (default `Ctrl+Shift+R`).
 - **Input capture:** low-level mouse + keyboard hooks (`SetWindowsHookEx`, `WH_MOUSE_LL`, `WH_KEYBOARD_LL`).
 - **Element detection:** UI Automation via **FlaUI** (`AutomationElement.FromPoint`).
@@ -90,7 +90,7 @@ session-<uuid>/
     {
       "index": 1,
       "t": "2026-12-07T16:52:04.120Z",
-      "type": "click",                       // click | doubleClick | rightClick | type | keyCombo | select
+      "type": "click",
       "button": "left",
       "screen": { "x": 1204, "y": 388, "monitor": 0 },
       "window": { "title": "Journal Entry - SAP Business One", "process": "SAP Business One.exe", "bounds": [0,0,1920,1080] },
@@ -103,13 +103,21 @@ session-<uuid>/
         "isPassword": false,
         "parentChain": ["Toolbar", "Journal Entry"]
       },
-      "labelSource": "uia",                  // uia | vision | none
+      "labelSource": "uia",
       "shot": { "file": "shots/0001.png", "click": { "x": 1204, "y": 388 }, "captureBounds": [0,0,1920,1080] },
-      "text": null                           // for "type" events: null unless capture enabled; see §8
+      "text": null
     }
   ]
 }
 ```
+
+Field notes (comments moved out of the example so it is valid JSON; no schema change):
+
+| Field | Allowed values / meaning |
+|---|---|
+| `events[].type` | `click` \| `doubleClick` \| `rightClick` \| `type` \| `keyCombo` \| `select` |
+| `events[].labelSource` | `uia` \| `vision` \| `none` |
+| `events[].text` | For `type` events: `null` unless text capture is enabled; see §8 |
 
 Rules:
 - Coordinates are stored in **physical pixels**, plus the monitor scale factor. The click point is also stored *relative to the screenshot* so highlights render correctly.

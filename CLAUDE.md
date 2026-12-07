@@ -13,7 +13,7 @@ Read this before making any change in this repo.
 
 | Folder | Stack | Notes |
 |---|---|---|
-| `recorder/` | C# / .NET 8, WPF tray app, FlaUI (UIA3) | Windows only |
+| `recorder/` | C# / .NET 10 (`net10.0-windows`), WPF tray app, FlaUI (UIA3) | Windows only |
 | `web/` | Next.js (App Router) + TypeScript, Prisma, Postgres, S3-compatible storage | API + editor in one app |
 | `samples/` | session folders | Test fixtures, never real customer data |
 
