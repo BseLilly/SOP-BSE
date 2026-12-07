@@ -43,6 +43,8 @@ Fill in the real apps from SPEC §11 Q1. Record the same short script (5–15 ac
 - Key combo formatting
 - `session.json` round-trip against the SPEC §6 example (`Spec_example_round_trip` reads `SPEC.md`). Round-trip against `samples/` arrives with the sample sessions.
 - Session writer: atomic `session.json` publish, and crash recovery from a truncated `events.ndjson`
+- Session state machine: valid and invalid transitions, record/stop and pause/resume toggles, menu enablement, badge text (`SessionStateMachineTests`)
+- Recovery scan: a direct child with `events.ndjson` and no `session.json` is selected; a folder that already has `session.json` is skipped (`RecoveryScanTests`)
 
 **Web (Vitest)**
 - zod schema for each `schemaVersion`

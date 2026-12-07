@@ -13,4 +13,9 @@
     <ProjectReference Include="..\SopRecorder.Core\SopRecorder.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Tray icon. WPF has none. 2.4.1 is the current stable; 2.5.0 is still prerelease. -->
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
+  </ItemGroup>
+
 </Project>

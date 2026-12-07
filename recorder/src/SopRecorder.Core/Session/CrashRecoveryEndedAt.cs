@@ -1,12 +1,12 @@
 namespace SopRecorder.Core.Session;
 
 /// <summary>
-/// End time written when <c>session.json</c> is rebuilt from <c>events.ndjson</c> after a crash.
+/// End time stored when crash recovery rebuilds <c>session.json</c>.
 /// </summary>
 /// <remarks>
-/// SPEC §6 shows <c>endedAt</c> on a recording that stopped, and does not say what a crash
-/// recovery should store. Suggested answer: null. Stop never ran, so there is no end time.
-/// Using the last event's <c>t</c>, or the time recovery happens to run, would invent one.
+/// Decided: sessions rebuilt by crash recovery store <c>endedAt</c> = null.
+/// No end time is invented. Stop never ran, so recovery does not use the last
+/// event's <c>t</c> and does not use the clock time when recovery runs.
 /// </remarks>
 public static class CrashRecoveryEndedAt
 {

@@ -198,7 +198,8 @@ public sealed class SessionWriter : IAsyncDisposable
 
     /// <summary>
     /// Rebuilds a missing <c>session.json</c> from <c>events.ndjson</c>.
-    /// <see cref="CrashRecoveryEndedAt"/> supplies <c>endedAt</c>. A truncated last line is ignored.
+    /// <c>endedAt</c> is <see cref="CrashRecoveryEndedAt.Value"/> (null): recovery does not invent an end time.
+    /// A truncated last line is ignored.
     /// </summary>
     public static async Task<Session> RecoverAsync(
         string sessionDirectory,

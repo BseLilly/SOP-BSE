@@ -29,3 +29,13 @@ jobs:
       - name: Test
         working-directory: recorder
         run: dotnet test
+
+      - name: Publish tray app
+        working-directory: recorder
+        run: dotnet publish src/SopRecorder.App -c Release -o publish
+
+      - name: Upload tray app
+        uses: actions/upload-artifact@v4
+        with:
+          name: SopRecorder
+          path: recorder/publish/

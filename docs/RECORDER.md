@@ -2,7 +2,7 @@
 
 ## Solution layout
 
-What is in the repo today (T-002 scaffold). `SopRecorder.Core` is `net10.0` so coordinate math, models and typing grouping can be tested on Linux. `SopRecorder.App` is `net10.0-windows` and builds on Linux because `Directory.Build.props` sets `EnableWindowsTargeting`.
+`SopRecorder.Core` is `net10.0` so the session model, the record/pause/stop state machine, the crash-recovery folder rule, and hotkey settings can be tested on Linux. `SopRecorder.App` is `net10.0-windows` (WPF) and builds on Linux because `Directory.Build.props` sets `EnableWindowsTargeting`. The app runs on Windows only.
 
 ```
 recorder/
@@ -10,16 +10,14 @@ recorder/
 ├── global.json                 # .NET 10 SDK feature band (10.0.400, rollForward latestFeature)
 ├── Directory.Build.props       # nullable on, nullable warnings as errors, EnableWindowsTargeting
 ├── src/
-│   ├── SopRecorder.App/        # WPF tray app. Placeholder: no main window, ShutdownMode OnExplicitShutdown
-│   │   ├── App.xaml
-│   │   └── app.manifest        # PerMonitorV2 DPI awareness
-│   └── SopRecorder.Core/       # platform-neutral (models, coordinate math, typing grouping)
+│   ├── SopRecorder.App/        # tray icon, hotkeys, recording badge, Windows machine probe. app.manifest is PerMonitorV2
+│   └── SopRecorder.Core/       # Session/ (models, writer, state machine, recovery scan), Config/ (hotkeys), Coordinates/
 └── tests/SopRecorder.Tests/    # xUnit, net10.0, references Core
 ```
 
-`Session/` (models matching `session.json`, `SessionWriter`) and `Coordinates/` (`ScreenshotCoordinates`) are in Core. These Core folders are still added with the features that need them: `Hooks/` (MouseHook, KeyboardHook), `Capture/` (ElementInspector, ScreenCapturer), `Typing/` (TypingAggregator), `Upload/` (UploadQueue, ApiClient), `Config/` (Settings, Blocklist). The settings window and recording badge land in `SopRecorder.App` the same way.
+Not in the repo yet: `Hooks/`, `Capture/`, `Typing/`, `Upload/`, the blocklist, and a settings window.
 
-**Packages (not referenced yet):** `FlaUI.UIA3`, `H.NotifyIcon.Wpf` (tray). Session JSON uses `System.Text.Json` from the shared framework (source generator); Core does not add a package reference for it. The test project references `Microsoft.NET.Test.Sdk`, `xunit` and `xunit.runner.visualstudio`.
+**Packages:** `H.NotifyIcon.Wpf` 2.4.1 supplies the tray icon (WPF has no tray control). Session JSON uses `System.Text.Json` from the shared framework (source generator); Core does not add a package reference for it. `FlaUI.UIA3` is not referenced yet. The test project references `Microsoft.NET.Test.Sdk`, `xunit`, and `xunit.runner.visualstudio`.
 
 ## Threading model (important)
 
@@ -44,7 +42,7 @@ The screenshot must show the screen **before** the click changes it (the button 
 - UIA lookup uses the mouse-down point. If the element is gone by the time of the lookup (the window closed), keep the event with `labelSource: "none"`; the vision fallback will label it from the screenshot.
 - Rapid clicks (< 150 ms apart): reuse the previous screenshot if the window hasn't changed.
 
-**Capture target:** the window under the cursor (`WindowFromPoint` → root owner), cropped to its bounds. Fall back to the full monitor for full-screen, layered or zero-size windows. Exclude the recorder's own badge window (`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`).
+**Capture target:** the window under the cursor (`WindowFromPoint` → root owner), cropped to its bounds. Fall back to the full monitor for full-screen, layered or zero-size windows. Exclude the recorder's own badge window (`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE = 0x11)`). The badge does this when its window is created. If the call fails, the badge stays on screen.
 
 **API:** start with GDI `BitBlt`/`CopyFromScreen` (simple and fast enough). Move to `Windows.Graphics.Capture` if GPU-rendered apps come out black.
 
@@ -79,12 +77,26 @@ var el = automation.FromPoint(new Point(x, y));
 
 ## Session lifecycle
 
-1. **Record:** create `%LOCALAPPDATA%\SopRecorder\sessions\session-<uuid>\` and `shots/`. Append one header line to `events.ndjson` (`schemaVersion`, `sessionId`, `recorderVersion`, `startedAt`, `machine`, `endedAt: null`, `events: []`). `session.json` is not created yet. Start the hooks.
-2. **Each event:** append one JSON line to `events.ndjson` and flush it. The writer assigns `index` starting at 1. Screenshot bytes from the caller are saved as `shots/0001.png`, `shots/0002.png`, … and are not decoded or annotated. **Pause/Resume** (unhook / rehook, `{"type":"pause"}` marker) is still the intended lifecycle; `pause` is not a SPEC §6 `type`, so the writer does not emit it.
-3. **Stop:** flush typing (typing aggregation is a later ticket), read `events.ndjson`, write the final `session.json` (full temp file in the same directory, then rename), zip it, enqueue the upload, show a toast "Processing… open in browser" with a link. `endedAt` is the stop time.
-4. **Crash safety:** on startup, recover any folder that has `events.ndjson` but no `session.json`. Recovery drops a truncated last line, keeps every earlier line, and publishes `session.json` with the same atomic rename. `endedAt` is null (`CrashRecoveryEndedAt`): the recording never stopped. A header-only log recovers as an empty event list.
+What the tray does now:
+
+1. **Record:** `RecordingSession` moves Idle → Recording and calls `SessionWriter.StartAsync` for `%LOCALAPPDATA%\SopRecorder\sessions\session-<uuid>\`. That creates `shots/` and appends one header line to `events.ndjson` (`schemaVersion`, `sessionId`, `recorderVersion`, `startedAt`, `machine`, `endedAt: null`, `events: []`). `session.json` is not created yet. Hooks are not installed yet.
+2. **Pause/Resume:** Recording ↔ Paused. State only. The log is not modified, and no `pause` marker is written (`pause` is not a SPEC §6 event type).
+3. **Stop:** from Recording or Paused, read `events.ndjson` and write `session.json` (temp file in the same directory, then rename). `endedAt` is the stop time. With no input capture yet, `events` is empty. Quit while a session is active stops it the same way, then exits. Zip, upload, and the "Processing…" toast are a later ticket.
+4. **Crash safety:** on startup, recover each direct child of the sessions folder that has `events.ndjson` but no `session.json`. Skip a folder that already has `session.json`, and do not report that skip as an error. Recovery drops a truncated last line, keeps every earlier line, and publishes `session.json` with the same atomic rename. **Decided:** a session rebuilt by crash recovery stores `endedAt` = null. No end time is invented — not the last event's `t`, and not the time recovery runs. A header-only log recovers as an empty event list. If recovery fails, the app shows a tray notice and still starts.
+
+When events are appended later, each one is a line in `events.ndjson`, flushed as it is written. The writer assigns `index` starting at 1. Screenshot bytes from the caller are saved as `shots/0001.png`, `shots/0002.png`, … and are not decoded or annotated. This ticket does not append events.
 
 `events.ndjson` is the crash log. SPEC §6's folder is `session.json` plus `shots/`; the log is not part of that document.
+
+## Tray, hotkeys, and badge
+
+The app is a tray process (`ShutdownMode` is `OnExplicitShutdown`, no main window). `H.NotifyIcon.Wpf` hosts the tray icon. The icon is a circle drawn in code: grey when idle, red for the whole active session (recording or paused), so pause does not look like idle. The menu is Record, Pause or Resume, Stop, Open sessions folder, and Quit. Items that do not apply to the current state are disabled.
+
+Hotkeys default to `Ctrl+Shift+R` (record/stop) and `Ctrl+Shift+P` (pause/resume). `Ctrl+Shift+R` starts from Idle and stops from Recording or Paused. `Ctrl+Shift+P` does nothing while Idle. They are read from `%LOCALAPPDATA%\SopRecorder\settings.json` when that file exists (`hotkeyRecord`, `hotkeyPause`). A missing file uses the defaults. There is no settings window. If `RegisterHotKey` fails, the app shows a tray notification and keeps running; the menu still works.
+
+While the session is recording, an always-on-top badge reads `● Recording`. While paused it reads `Paused`. It is hidden when stopped. The window is click-through (`WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) and excluded from capture with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE = 0x11)`. If that call fails, the badge stays on screen (recording has to stay visible) and a tray notification says it could not be hidden from screenshots.
+
+`machine.os` in the header is `Windows {major}.{minor}.{build}`, plus the registry value `DisplayVersion` when it looks like `23H2`. `machine.monitors` come from the current displays: bounds in physical pixels, scale = effective DPI / 96. If the DPI call fails, that monitor's scale is stored as 1. The primary monitor is id 0.
 
 ## Upload
 
@@ -106,6 +118,8 @@ var el = automation.FromPoint(new Point(x, y));
 }
 ```
 `captureTypedText` is **not** a local setting. It comes from the workspace (API) so users can't turn it on by themselves.
+
+The tray reads `hotkeyRecord` and `hotkeyPause` only. Other keys in this file are not applied yet. A missing file, or a hotkey value that is not a modifier plus a key, uses the default for that hotkey. The app does not write the file. A hotkey string is modifiers (`Ctrl` / `Control`, `Shift`, `Alt`, `Win` / `Windows`) and one key (`A`–`Z`, `0`–`9`, or `F1`–`F24`), joined with `+`. At least one modifier is required.
 
 ## DPI and multiple monitors
 
