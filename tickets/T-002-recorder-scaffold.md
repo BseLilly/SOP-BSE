@@ -91,9 +91,18 @@ Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration:
 VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
 ```
 
-Only `SopRecorder.Tests.dll` ran (1 passed). The App project was not executed. The `VSTEST_ARTIFACTS_DIRECTORY` line is printed by `Microsoft.TestPlatform.CrossPlatEngine` 18.12.0 (the host that ships with this Test.Sdk) when that env var is unset. It is not a failed test; the same line appears with the template's 17.14.1 pin. `PerMonitorV2` is embedded in the built `SopRecorder.App.dll`.
+Only `SopRecorder.Tests.dll` ran (1 passed). The App project was not executed. The `VSTEST_ARTIFACTS_DIRECTORY` line is printed by `Microsoft.TestPlatform.CrossPlatEngine` 18.12.0 (the host that ships with this Test.Sdk) when that env var is unset. It is not a failed test; the same line appears with the template's 17.14.1 pin. `PerMonitorV2` is embedded in the built `SopRecorder.App.dll`. On the Windows CI run that line was not printed.
 
-CI (`windows-latest`): pending. The run URL will be added here after the workflow finishes.
+CI (`windows-latest`): **success**. No fix rounds.
+
+- Run: https://github.com/BseLilly/SOP-BSE/actions/runs/47878585768
+- Job: https://github.com/BseLilly/SOP-BSE/actions/runs/47878585768/job/146836836213
+- Head: `be1a52b164b06918b341af99068ddb6e2cd488e6` (push). `actions/setup-dotnet@v6` resolved the SDK to 10.0.404 (already on the runner).
+- Build: `Build succeeded. 0 Warning(s). 0 Error(s).` App, Core and Tests all built.
+- Test: `Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1` for `SopRecorder.Tests.dll` only.
+- Annotation (did not fail the job): `actions/checkout@v4` targets Node.js 20, which the runner forces onto Node.js 24.
+
+PR: https://github.com/BseLilly/SOP-BSE/pull/2
 
 ### Deviations from the ticket
 
@@ -113,6 +122,7 @@ None.
 - `docs/TESTING.md` matrix still has placeholder apps. PM note for this ticket: Revit, plus Stratus and Field Ease in Chrome/Edge. Nothing app-specific was added here.
 - ADR-002 in `docs/DECISIONS.md` still says .NET 8 (PM-owned; already flagged on T-001).
 - Tray icon, hooks, UIA, screenshots and session writing stay on the M1 list. `docs/RECORDER.md` names the Core folders those will add.
+- `actions/checkout@v4` logs a Node.js 20 deprecation annotation on `windows-latest`. The job still succeeded. Move to a checkout major that runs on Node.js 24 when convenient.
 
 ### Docs updated
 
