@@ -10,7 +10,7 @@ Fill in the real apps from SPEC §11 Q1. Record the same short script (5–15 ac
 | File Explorer | Win32 | UIA | |
 | Excel | Office | UIA | |
 | Outlook | Office | UIA | |
-| Chrome / Edge | browser | UIA (web content accessible) | |
+| Chrome / Edge | browser | UIA (web content accessible). If page elements show no names, relaunch the browser with `--force-renderer-accessibility`. | |
 | _Your app 1_ | ? | ? | |
 | _Your app 2_ | ? | ? | |
 | A Java app | Swing | UIA only with Java Access Bridge enabled; otherwise vision | |
@@ -45,6 +45,7 @@ Fill in the real apps from SPEC §11 Q1. Record the same short script (5–15 ac
 - Session writer: atomic `session.json` publish, and crash recovery from a truncated `events.ndjson`
 - Session state machine: valid and invalid transitions, record/stop and pause/resume toggles, menu enablement, badge text (`SessionStateMachineTests`)
 - Recovery scan: a direct child with `events.ndjson` and no `session.json` is selected; a folder that already has `session.json` is skipped (`RecoveryScanTests`)
+- Mouse capture (`ClickCaptureProcessorTests`, `ElementNameResolverTests`, `ElementLabelTests`, `ClickPointClampTests`, `ScreenshotReuseTests`): name fallback order; `labelSource` none on timeout or a missing element; rapid-click screenshot reuse under 150 ms in the same window; exclusive-edge clamp and far clicks falling back to the virtual screen; clicks on the recorder's own windows ignored; no capture and no event while paused or idle. `shot.click` goes through `ScreenshotCoordinates`.
 
 **Web (Vitest)**
 - zod schema for each `schemaVersion`

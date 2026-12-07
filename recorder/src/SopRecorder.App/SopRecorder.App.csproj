@@ -16,6 +16,10 @@
   <ItemGroup>
     <!-- Tray icon. WPF has none. 2.4.1 is the current stable; 2.5.0 is still prerelease. -->
     <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
+    <!-- UIA3 element lookup. 5.0.0 is the newest stable on NuGet (6.0.0 is not published).
+         It targets net8.0-windows, which net10.0-windows consumes. Brings System.Drawing.Common,
+         used to encode the GDI bitmap on the worker thread. -->
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
   </ItemGroup>
 
 </Project>
