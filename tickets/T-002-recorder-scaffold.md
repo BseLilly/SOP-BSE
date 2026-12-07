@@ -95,12 +95,9 @@ Only `SopRecorder.Tests.dll` ran (1 passed). The App project was not executed. T
 
 CI (`windows-latest`): **success**. No fix rounds.
 
-- Run: https://github.com/BseLilly/SOP-BSE/actions/runs/47878585768
-- Job: https://github.com/BseLilly/SOP-BSE/actions/runs/47878585768/job/146836836213
-- Head: `be1a52b164b06918b341af99068ddb6e2cd488e6` (push). `actions/setup-dotnet@v6` resolved the SDK to 10.0.404 (already on the runner).
-- Build: `Build succeeded. 0 Warning(s). 0 Error(s).` App, Core and Tests all built.
-- Test: `Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1` for `SopRecorder.Tests.dll` only.
-- Annotation (did not fail the job): `actions/checkout@v4` targets Node.js 20, which the runner forces onto Node.js 24.
+- Push run on the scaffold commit `be1a52b`: https://github.com/BseLilly/SOP-BSE/actions/runs/47878585768 (job https://github.com/BseLilly/SOP-BSE/actions/runs/47878585768/job/146836836213). `actions/setup-dotnet@v6` resolved the SDK to 10.0.404 (already on the runner). Build: `Build succeeded. 0 Warning(s). 0 Error(s).` App, Core and Tests all built. Test: `Passed! - Failed: 0, Passed: 1, Skipped: 0, Total: 1` for `SopRecorder.Tests.dll` only.
+- Pull-request run on the handoff commit `8a6e482`: https://github.com/BseLilly/SOP-BSE/actions/runs/47878874314 — success, same result. `pull_request` path filters use the whole PR diff, so a ticket-only commit still matches `recorder/**` and the workflow runs again. This note is itself a commit, so one more identical run starts; its URL is not copied back here.
+- Annotation (did not fail either job): `actions/checkout@v4` targets Node.js 20, which the runner forces onto Node.js 24.
 
 PR: https://github.com/BseLilly/SOP-BSE/pull/2
 
