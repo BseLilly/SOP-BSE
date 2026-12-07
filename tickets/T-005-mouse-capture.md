@@ -30,7 +30,7 @@ While recording (not paused), every mouse click becomes a click event in `events
 ## Acceptance check
 
 - [x] `cd recorder && dotnet build && dotnet test` passes with 0 warnings on Linux (SDK 10.0.404). 92 tests passed.
-- [ ] CI on windows-latest is green and the `SopRecorder` artifact is uploaded. URL added when the run finishes.
+- [x] CI on windows-latest is green and the `SopRecorder` artifact is uploaded: https://github.com/BseLilly/SOP-BSE/actions/runs/47913457347
 - [x] Unit tests cover the name fallback order, labelSource none on timeout or missing element, rapid-click reuse, edge-click clamp, ignored own-window clicks, and no events while paused.
 - [x] Hook callback does no UIA or IO. See the handoff for the method.
 - [x] Manual steps are below.
@@ -45,7 +45,7 @@ You need a Windows PC. The build below is the one from this pull request, not a 
 
 1. Open this pull request on GitHub.
 2. Open the **Checks** tab.
-3. Click the **recorder** check. That opens the Actions run.
+3. Click the **recorder** check. That opens the Actions run (this one: https://github.com/BseLilly/SOP-BSE/actions/runs/47913457347).
 4. On the run's **Summary** page, scroll to **Artifacts** and download **SopRecorder**.
 5. Unzip it. You should see `SopRecorder.App.exe`.
 6. If Windows says the app needs a runtime, install the **.NET 10 desktop runtime** (the desktop one, not only the SDK) from Microsoft, then try the exe again.
@@ -95,13 +95,15 @@ Passed!  - Failed:     0, Passed:    92, Skipped:     0, Total:    92, Duration:
 
 The test host prints `VSTEST_ARTIFACTS_DIRECTORY environment variable was not found...`. That is not a compiler warning. The build reports 0 warnings.
 
+Windows CI (`windows-latest`), run https://github.com/BseLilly/SOP-BSE/actions/runs/47913457347, conclusion success. Build log: `Build succeeded` / `0 Warning(s)`. Test log: `Passed! - Failed: 0, Passed: 92`. Artifact `SopRecorder` uploaded (not expired).
+
 - [x] Name fallback order (`ElementNameResolverTests`)
 - [x] labelSource none on timeout and on a missing element (`ClickCaptureProcessorTests`, `ElementLabelTests`)
 - [x] Rapid-click reuse, including 149 ms vs 150 ms and a window change (`ScreenshotReuseTests`, `ClickCaptureProcessorTests`)
 - [x] Edge-click clamp and a far click falling back to the virtual screen (`ClickPointClampTests`, `ClickCaptureProcessorTests`)
 - [x] Own-window clicks ignored, and no capture or event while paused or idle (`ClickCaptureProcessorTests`, `RecordingSessionClickTests`)
 - [x] `shot.click` matches `ScreenshotCoordinates` (interior point (300, 250) on a window at (100, 50) is (200, 200))
-- [ ] Windows CI: URL in the follow-up commit once the Actions run finishes
+- [x] Windows CI is green, 0 warnings, 92 tests, artifact `SopRecorder` uploaded: https://github.com/BseLilly/SOP-BSE/actions/runs/47913457347
 
 Hook callback for review: `recorder/src/SopRecorder.App/Hooks/LowLevelMouseHook.cs`, method `OnMouse`.
 
