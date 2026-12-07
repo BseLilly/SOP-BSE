@@ -99,6 +99,7 @@ model Step {
   shotHeight   Int?
   highlight    Json?                     // {x,y,w,h} in screenshot px, editable
   blurs        Json     @default("[]")   // [{x,y,w,h}] in screenshot px
+  needsReview  Boolean  @default(false)  // low-confidence or missing label; editor shows "needs review"
   sop          Sop      @relation(fields: [sopId], references: [id], onDelete: Cascade)
   @@index([sopId, position])
 }

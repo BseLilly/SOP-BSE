@@ -25,7 +25,7 @@ sop-recorder/
 │   ├── PRIVACY_SECURITY.md
 │   ├── TESTING.md         ← test matrix + fixtures
 │   └── DECISIONS.md       ← architecture decision log
-├── recorder/              ← C# / .NET 8 tray app            (to be created, M1)
+├── recorder/              ← C# / .NET 10 tray app           (to be created, M1)
 ├── web/                   ← Next.js app: API + editor       (to be created, M2)
 └── samples/               ← example session folders for tests (to be created, M1)
 ```
@@ -38,7 +38,7 @@ sop-recorder/
 
 ## Quickstart (once code exists)
 
-**Recorder** (Windows, .NET 8 SDK)
+**Recorder** (Windows, .NET 10 SDK)
 ```powershell
 cd recorder
 dotnet build
