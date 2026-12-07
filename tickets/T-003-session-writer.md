@@ -39,7 +39,7 @@ Privacy defaults confirmed by user: no typed text stored, password fields never 
 
 **Result:** Partially done
 
-`endedAt` after a crash is not specified. Recovery writes null (`CrashRecoveryEndedAt`). Everything else in the ticket is implemented and the checks below passed. Confirm the null end time before calling this Done.
+**Decided** (after this ticket, for T-004; ADR to follow): sessions rebuilt by crash recovery store `endedAt` = null. No end time is invented. Recovery already writes null (`CrashRecoveryEndedAt`). Everything else in the ticket is implemented and the checks below passed.
 
 ### What changed
 
@@ -92,7 +92,7 @@ Only `SopRecorder.Tests.dll` ran. The same `VSTEST_ARTIFACTS_DIRECTORY` notice a
 
 ### Blocked / Questions for PM
 
-1. What should `endedAt` be when `session.json` is rebuilt after a crash? SPEC §6 only shows it on a recording that stopped. **Suggested answer, already implemented in `CrashRecoveryEndedAt`:** null. Stop never ran, so there is no end time. The last event's `t`, or the clock time when recovery happens to run, would both invent one. A future zod schema that requires a string timestamp would need to allow null for this case, or we change this one property.
+1. What should `endedAt` be when `session.json` is rebuilt after a crash? **Decided:** sessions rebuilt by crash recovery store `endedAt` = null. No end time is invented. Stop never ran, so recovery does not use the last event's `t` or the clock time when recovery runs. A future zod schema that requires a string timestamp needs to allow null for this case.
 
 Not blocking, and not left open in the code: `index` is 1-based, bounds are `[x, y, width, height]`, coordinates stay in physical pixels, and scale is stored beside them. The SPEC element rectangle and the Per-Monitor V2 note in `docs/RECORDER.md` settle those.
 
