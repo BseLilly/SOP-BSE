@@ -20,7 +20,7 @@ While recording, key combos become keyCombo events and typing becomes one type e
 - Don't change the session.json schema. SPEC §6 only has `text` for event content, and SessionWriter rejects non-null text. If you find that keyCombo keys can't be stored without putting them in `text` or adding a field, stop and report it as Blocked with options. That's a schema and privacy question I have to take to the user. Don't decide it yourself.
 
 ## Acceptance check
-- [x] `cd recorder && dotnet build && dotnet test` passes with 0 warnings on Linux (SDK 10.0.404). 134 tests passed. Windows CI is recorded in the handoff once `build-and-test` is green.
+- [x] `cd recorder && dotnet build && dotnet test` passes with 0 warnings on Linux (SDK 10.0.404). 134 tests passed. Windows `build-and-test` is green on `95281cd` and uploaded `SopRecorder`: https://github.com/BseLilly/SOP-BSE/actions/runs/47925800368
 - [x] The hook callback does no UIA or IO (see the handoff for the lines).
 - [x] Tests above pass.
 - [x] Manual steps for the user are in the handoff. They use the CI artifact.
@@ -64,7 +64,7 @@ Passed!  - Failed:     0, Passed:   134, Skipped:     0, Total:   134, Duration:
 
 The test host also prints `VSTEST_ARTIFACTS_DIRECTORY environment variable was not found...`. That is not a compiler warning. The build reports 0 warnings. No new NuGet packages.
 
-- [ ] Windows `build-and-test`: filled in after the run on this head. The `SopRecorder` artifact is the manual-test build.
+- [x] Windows `build-and-test` on `95281cd` (pull_request run 29): success. Build log: `Build succeeded` / `0 Warning(s)`. Test log: `Passed! - Failed: 0, Passed: 134, Skipped: 0, Total: 134`. Artifact `SopRecorder` uploaded (978954 bytes, not expired). Run: https://github.com/BseLilly/SOP-BSE/actions/runs/47925800368
 
 - [x] Aggregation: focus change (including one in the middle of typing), click, Enter, Tab, 3 s idle (2.999 s does not flush), pause, stop. `text` is null in the event, in `events.ndjson` via `SessionWriter`, and in `session.json`. No `charCount`. A password field's name `SecretField` is removed by `PasswordNames` before the log is written.
 - [x] `KeyComboFormat` produces `Ctrl+S`, `Ctrl+Shift+S`, `F5`, `Enter`, `Esc`, `Tab`. Shift alone and Shift+letter are typing. AltGr (Ctrl+Alt, with or without Shift) on a printable key is typing. Ctrl+Alt+F4 stays a combo classification. Ctrl+Shift+R and Ctrl+Shift+P are ignored, as is a remapped record chord. Key-up, injected, and combo repeat are ignored.
@@ -107,7 +107,7 @@ Both hooks are installed in `Loop` (same `GetMessage` thread) and removed in `Re
 - `docs/TESTING.md`: the new unit tests.
 
 ### Manual steps (Windows, CI artifact)
-1. On the green `build-and-test` run, download the `SopRecorder` artifact and start `SopRecorder.exe`. It does not register itself to start with Windows, and it does not create `settings.json`.
+1. Download the `SopRecorder` artifact from https://github.com/BseLilly/SOP-BSE/actions/runs/47925800368 (`build-and-test` on windows-latest, commit `95281cd`) and start `SopRecorder.exe`. It does not register itself to start with Windows, and it does not create `settings.json`.
 2. Choose Record (tray, or Ctrl+Shift+R). The badge reads `● Recording`.
 3. In Notepad, type a few letters you can search for later. Click into another field, or press Enter or Tab, or wait 3 seconds, or Pause, or Stop.
 4. Open `%LOCALAPPDATA%\SopRecorder\sessions\` and the newest `session-<uuid>` folder. `events.ndjson` is one JSON object per line. The first line is the header. Later lines are events. A finished field is a line with `"type":"type"` and `"text":null`. There is no `charCount`. After Stop, `session.json` has the same events. Search the folder for the letters you typed. They must not appear. A password field is the same `type` line with `"isPassword":true` and `"name":null`.
