@@ -1,0 +1,66 @@
+# Testing
+
+## Recorder test matrix
+
+Fill in the real apps from SPEC §11 Q1. Record the same short script (5–15 actions) in each and check the result.
+
+| App | UI tech | Expect labels from | Result |
+|---|---|---|---|
+| Notepad | Win32 / WinUI | UIA | |
+| File Explorer | Win32 | UIA | |
+| Excel | Office | UIA | |
+| Outlook | Office | UIA | |
+| Chrome / Edge | browser | UIA (web content accessible) | |
+| _Your app 1_ | ? | ? | |
+| _Your app 2_ | ? | ? | |
+| A Java app | Swing | UIA only with Java Access Bridge enabled; otherwise vision | |
+| Citrix / RDP window | remote pixels | Vision only | |
+| An admin (elevated) app | any | Warning toast | |
+
+**Measure for each app:** % of clicks with a UIA name, % correctly labeled after the vision fallback, and the highlight position error (px).
+
+### Display setups
+- [ ] One monitor at 100%, 125%, 150%, 200% scale
+- [ ] Two monitors with different scales
+- [ ] Secondary monitor to the **left** of / above the primary (negative coordinates)
+- [ ] Laptop docked ↔ undocked during a recording (monitor change)
+
+### Behavior
+- [ ] Rapid clicking (5 clicks/s) loses no events and the hooks don't get removed
+- [ ] Recording for 30 min / 500 events: memory stays flat, the session uploads
+- [ ] Kill the recorder mid-recording → the session is recovered on the next start
+- [ ] Offline at Stop → uploads when back online
+- [ ] Typing into a password field → no text anywhere in the session folder (grep for the typed string)
+- [ ] Typing with `captureTypedText` off → no text anywhere (grep)
+- [ ] Blocklisted app → no events, badge shows paused
+- [ ] The recorder's own windows never appear in events or screenshots
+
+## Unit tests
+
+**Recorder (xUnit)**
+- Screen → screenshot coordinate conversion (including negative origins and scale factors)
+- TypingAggregator flush rules
+- Key combo formatting
+- `session.json` round-trip against `samples/`
+
+**Web (Vitest)**
+- zod schema for each `schemaVersion`
+- Each clean rule (`STEP_GENERATION.md` §1) with a minimal event list
+- Rule-text templates for every control type
+- AI output validator: missing id, duplicate id, new id, made-up bold label → rejected
+- Regenerate respects `textSource = human`
+- Access control: user from workspace A can't read/edit workspace B's SOP (every endpoint)
+
+## Integration tests
+
+- Upload a `samples/` zip through the API → job → SOP created with the expected number of steps (AI client mocked).
+- PDF export of a sample SOP: the file opens, has N pages, and the blurred regions differ from the original pixels.
+
+## Fixtures
+
+- `samples/session-notepad-basic/`, `samples/session-excel-sort/`, `samples/session-explorer-rename/`: recorded for real in M1.
+- Fixtures must contain **no real customer data**. Record them on a clean test machine.
+
+## AI evaluation
+
+See `STEP_GENERATION.md` → Evaluation. Run it before changing a prompt or model, and record the results in `web/test/eval-results.md`.
