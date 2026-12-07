@@ -45,7 +45,7 @@ You need a Windows PC. The build below is the one from this pull request, not a 
 
 1. Open this pull request on GitHub.
 2. Open the **Checks** tab.
-3. Click the **build-and-test** check. That is the windows-latest run for this pull request. The run URL for the current head is filled in under Follow-up (PM answers) once that run exists.
+3. Click the **build-and-test** check. That opens the windows-latest run for this pull request (https://github.com/BseLilly/SOP-BSE/actions/runs/47915406091).
 4. On the run's **Summary** page, scroll to **Artifacts** and download **SopRecorder**.
 5. Unzip it. You should see `SopRecorder.App.exe`.
 6. If Windows says the app needs a runtime, install the **.NET 10 desktop runtime** (the desktop one, not only the SDK) from Microsoft, then try the exe again.
@@ -131,3 +131,12 @@ Hook callback for review: `recorder/src/SopRecorder.App/Hooks/LowLevelMouseHook.
 
 - `docs/RECORDER.md`: layout, packages, hook thread, screenshot timing (clamp, 150 ms reuse, BitBlt), element inspection (timeout, name fallbacks, no value pattern, parent chain, Chromium, elevation), ignore list, and the session lifecycle (hook install/remove, clicks appended).
 - `docs/TESTING.md`: the new unit tests.
+
+### Follow-up (PM answers)
+
+- Password names: `PasswordNames.Clear` runs after the fallback chain. `SessionWriter.AppendEventAsync` uses it before `events.ndjson` is written, so the returned event, the log, and `session.json` on stop all have `element.name` null when `isPassword` is true. The same string is removed from `parentChain`. Other ancestor names stay. An Edit with `isPassword` false keeps its name. The five fallback sources (UIA Name, LegacyIAccessible.Name, HelpText, LabeledBy, first named child) each have a test that resolves that source and then checks the written files.
+- Crash recovery is covered. `SessionLog.Rebuild` (used by `RecoverAsync` and by stop) runs the same sanitizer, so a log line that still has a password name is written to `session.json` with a null name. Recovery does not rewrite `events.ndjson`; that file is the log being read. New recordings never write the password name into the log.
+- Middle and X buttons stay dropped for M1. `docs/RECORDER.md` has the known-limit line. The double-click rule is unchanged.
+- Manual step 3 names the **build-and-test** check and links the windows-latest run above. If Chrome or Edge page elements have no names, relaunch with `--force-renderer-accessibility` (ticket step 9 and `docs/TESTING.md`).
+- `parentChain` wording is now "checks up to 4 ancestors and keeps the named ones".
+- Linux and that Windows run: `dotnet build` 0 warnings, 99 tests passed.
