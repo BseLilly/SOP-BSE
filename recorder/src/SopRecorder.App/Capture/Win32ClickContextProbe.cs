@@ -10,7 +10,7 @@ namespace SopRecorder.App;
 /// Clicks on this process are the tray menu and the badge. A click-through badge is skipped
 /// so the window under it is recorded. Taskbar and desktop stay, and are tagged explorer later.
 /// </summary>
-internal sealed class Win32ClickContextProbe : IClickContextProbe
+internal sealed class Win32ClickContextProbe : IClickContextProbe, IForegroundProbe
 {
     private const uint GaRoot = 2;
     private const uint GwHwndNext = 2;
@@ -31,6 +31,24 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe
     public void UseSessionMonitors(IReadOnlyList<MonitorInfo>? monitors)
     {
         _monitors = monitors ?? Array.Empty<MonitorInfo>();
+    }
+
+    public ForegroundTarget Probe(long foregroundHwnd)
+    {
+        try
+        {
+            var hwnd = foregroundHwnd == 0 ? GetForegroundWindow() : new IntPtr(foregroundHwnd);
+            var root = RootOf(hwnd);
+            if (root != IntPtr.Zero && IsOurProcess(root) && !IsClickThrough(root))
+                return new ForegroundTarget(true, string.Empty, string.Empty, default);
+
+            GetWindowThreadProcessId(root, out var processId);
+            return new ForegroundTarget(false, ProcessName(processId), WindowTitle(root), WindowBounds(root));
+        }
+        catch (Exception)
+        {
+            return default;
+        }
     }
 
     public ClickCaptureContext Probe(int x, int y, long foregroundHwnd)
@@ -64,6 +82,13 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe
 
         var title = recorderWindow ? string.Empty : WindowTitle(root);
         var processName = recorderWindow ? string.Empty : ProcessName(processId);
+        var foregroundName = string.Empty;
+        if (!recorderWindow && foregroundProcess > 0)
+        {
+            foregroundName = foregroundProcess == processId
+                ? processName
+                : ProcessName(foregroundProcess);
+        }
         var windowBounds = WindowBounds(root);
         var nativeMonitor = MonitorAt(point);
         var matched = SessionMonitors.Select(
@@ -89,7 +114,8 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe
             matched.Id,
             matched.Scale,
             virtualBounds,
-            elevated);
+            elevated,
+            foregroundName);
     }
 
     private ClickCaptureContext Fallback(int x, int y)
@@ -351,6 +377,9 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
         public string Device;
     }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern IntPtr WindowFromPoint(NativePoint point);

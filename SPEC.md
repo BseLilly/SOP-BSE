@@ -105,24 +105,27 @@ session-<uuid>/
       },
       "labelSource": "uia",
       "shot": { "file": "shots/0001.png", "click": { "x": 1204, "y": 388 }, "captureBounds": [0,0,1920,1080] },
-      "text": null
+      "text": null,
+      "keys": null
     }
   ]
 }
 ```
 
-Field notes (comments moved out of the example so it is valid JSON; no schema change):
+Field notes (comments moved out of the example so it is valid JSON). `schemaVersion` stays 1.
 
 | Field | Allowed values / meaning |
 |---|---|
 | `events[].type` | `click` \| `doubleClick` \| `rightClick` \| `type` \| `keyCombo` \| `select` |
 | `events[].labelSource` | `uia` \| `vision` \| `none` |
-| `events[].text` | For `type` events: `null` unless text capture is enabled; see §8 |
+| `events[].text` | Always `null` in a recording. A key combo does not use this field; see `keys`. See §8 |
+| `events[].keys` | `keyCombo` only, otherwise `null`. A shortcut: zero or more of `Ctrl`, `Alt`, `Shift`, `Win` in that order, then one key. Examples: `Ctrl+S`, `Ctrl+Shift+N`, `F5`, `Alt+F4`. `F1`–`F24`, `Enter`, `Esc`, and `Tab` may stand alone. A letter or digit requires `Ctrl`, `Alt`, or `Win`. `A`, `Shift+A`, and `Shift+1` are not valid |
 
 Rules:
 - Coordinates are stored in **physical pixels**, plus the monitor scale factor. The click point is also stored *relative to the screenshot* so highlights render correctly.
 - Highlights are drawn at render time, never baked into the PNG.
 - Consecutive keystrokes into the same element collapse into one `type` event.
+- A `keyCombo` event stores the shortcut in `keys` and leaves `text` null. No `keyCombo` is written while capture is paused for a blocklisted app, or when the focused field is a password (`isPassword`).
 
 ## 7. Step-generation pipeline
 

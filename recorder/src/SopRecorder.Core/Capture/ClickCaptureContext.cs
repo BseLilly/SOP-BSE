@@ -18,4 +18,5 @@ public sealed record ClickCaptureContext(
     int MonitorId,
     double MonitorScale,
     Bounds VirtualScreenBounds,
-    int ElevatedProcessId);
+    int ElevatedProcessId,
+    string ForegroundProcessName = "");

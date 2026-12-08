@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 namespace SopRecorder.Core.Session;
 
 /// <summary>
-/// One <c>events[]</c> object. <see cref="Text"/> exists because SPEC §6 has the field.
-/// <see cref="SessionWriter"/> and <see cref="SessionJson"/> refuse to persist a non-null value.
+/// One <c>events[]</c> object. <see cref="Text"/> is always null in a file this recorder writes.
+/// <see cref="Keys"/> is set only on a <see cref="EventType.KeyCombo"/> event.
 /// </summary>
 public sealed record SessionEvent(
     int Index,
@@ -16,4 +16,5 @@ public sealed record SessionEvent(
     ElementInfo? Element,
     LabelSource LabelSource,
     ShotInfo? Shot,
-    string? Text);
+    string? Text,
+    [property: JsonConverter(typeof(ShortcutJsonConverter))] string? Keys = null);

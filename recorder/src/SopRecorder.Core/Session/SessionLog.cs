@@ -21,7 +21,9 @@ internal static class SessionLog
         {
             if (TryReadEvent(lines[i], out var sessionEvent))
             {
-                events.Add(PasswordNames.Clear(TypedText.Cleared(sessionEvent)));
+                var cleaned = PasswordNames.Clear(TypedText.Cleared(sessionEvent));
+                ComboKeys.RejectIfInvalid(cleaned);
+                events.Add(cleaned);
                 continue;
             }
 

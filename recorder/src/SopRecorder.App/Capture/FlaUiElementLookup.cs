@@ -18,21 +18,27 @@ namespace SopRecorder.App;
 /// client. <c>FromPoint</c> is that client. Browser chrome is available immediately; the page
 /// DOM can show up on the same call or the next one. This does not flip the system screen-reader flag.
 /// </summary>
-internal sealed class FlaUiElementLookup : IElementLookup, IDisposable
+internal sealed class FlaUiElementLookup : IElementLookup, IFocusLookup, IDisposable
 {
     private readonly BlockingCollection<LookupJob> _jobs = new();
     private readonly object _startGate = new();
     private Thread? _thread;
     private int _disposed;
 
-    public ElementLookupResult Lookup(int x, int y, TimeSpan timeout, CancellationToken cancellationToken)
+    public ElementLookupResult Lookup(int x, int y, TimeSpan timeout, CancellationToken cancellationToken) =>
+        Enqueue(focused: false, x, y, timeout, cancellationToken);
+
+    public ElementLookupResult LookupFocused(TimeSpan timeout, CancellationToken cancellationToken) =>
+        Enqueue(focused: true, 0, 0, timeout, cancellationToken);
+
+    private ElementLookupResult Enqueue(bool focused, int x, int y, TimeSpan timeout, CancellationToken cancellationToken)
     {
         if (Volatile.Read(ref _disposed) != 0)
             return ElementLookupResult.Missing;
 
         EnsureStarted();
         var done = new TaskCompletionSource<ElementSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_jobs.TryAdd(new LookupJob(x, y, done)))
+        if (!_jobs.TryAdd(new LookupJob(focused, x, y, done)))
             return ElementLookupResult.Timeout;
 
         try
@@ -92,7 +98,9 @@ internal sealed class FlaUiElementLookup : IElementLookup, IDisposable
                 ElementSnapshot? snapshot = null;
                 try
                 {
-                    snapshot = Read(automation, walker, job.X, job.Y);
+                    snapshot = job.Focused
+                        ? ReadFocused(automation, walker)
+                        : Read(automation, walker, job.X, job.Y);
                 }
                 catch (Exception)
                 {
@@ -113,6 +121,21 @@ internal sealed class FlaUiElementLookup : IElementLookup, IDisposable
         }
     }
 
+    private static ElementSnapshot? ReadFocused(UIA3Automation automation, FlaUI.Core.ITreeWalker walker)
+    {
+        AutomationElement element;
+        try
+        {
+            element = automation.FocusedElement();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+
+        return element is null ? null : Describe(element, walker, includeFieldKey: true);
+    }
+
     private static ElementSnapshot? Read(UIA3Automation automation, FlaUI.Core.ITreeWalker walker, int x, int y)
     {
         AutomationElement element;
@@ -125,8 +148,11 @@ internal sealed class FlaUiElementLookup : IElementLookup, IDisposable
             return null;
         }
 
-        if (element is null)
-            return null;
+        return element is null ? null : Describe(element, walker, includeFieldKey: false);
+    }
+
+    private static ElementSnapshot? Describe(AutomationElement element, FlaUI.Core.ITreeWalker walker, bool includeFieldKey)
+    {
 
         var isPassword = ReadBool(element, static item => item.Properties.IsPassword);
         var controlType = ReadControlType(element);
@@ -169,7 +195,25 @@ internal sealed class FlaUiElementLookup : IElementLookup, IDisposable
             ReadBounds(element),
             isPassword,
             ancestors,
-            parentNames);
+            parentNames,
+            includeFieldKey ? ReadFieldKey(element) : null);
+    }
+
+    /// <summary>
+    /// Runtime id identifies the focused element while it exists. It is not written to the session.
+    /// </summary>
+    private static string? ReadFieldKey(AutomationElement element)
+    {
+        try
+        {
+            if (!element.Properties.RuntimeId.TryGetValue(out var id) || id is null || id.Length == 0)
+                return null;
+            return string.Join('-', id);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static NameCandidates ReadNames(AutomationElement element, FlaUI.Core.ITreeWalker walker)
@@ -320,5 +364,5 @@ internal sealed class FlaUiElementLookup : IElementLookup, IDisposable
         return value.Trim();
     }
 
-    private readonly record struct LookupJob(int X, int Y, TaskCompletionSource<ElementSnapshot?> Done);
+    private readonly record struct LookupJob(bool Focused, int X, int Y, TaskCompletionSource<ElementSnapshot?> Done);
 }

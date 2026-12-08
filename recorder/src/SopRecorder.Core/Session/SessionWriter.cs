@@ -103,6 +103,7 @@ public sealed class SessionWriter : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(sessionEvent);
         TypedText.RejectIfPresent(sessionEvent);
+        ComboKeys.RejectIfInvalid(sessionEvent);
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
