@@ -20,10 +20,10 @@ Recording while clicking in Revit 2024.3 never crashes Revit. Ribbon, menu and d
 - Don't: turn off UIA for all of Revit.exe. If that is the only safe fix, stop and report Blocked.
 
 ## Acceptance check
-- [ ] CI is green (`windows-latest` `build-and-test`, `SopRecorder` artifact)
-- [ ] Root cause is written in the PR
-- [ ] Revit-specific handling is documented in RECORDER.md
-- [ ] Manual steps are ready for the user
+- [x] CI is green (`windows-latest` `build-and-test`, `SopRecorder` artifact)
+- [x] Root cause is written in the PR
+- [x] Revit-specific handling is documented in RECORDER.md
+- [x] Manual steps are ready for the user
 
 ## Notes from PM
 If the only safe fix is to turn off UIA for all of Revit, stop and tell me before building it. That would hurt the 90% M1 goal.
@@ -71,7 +71,7 @@ Passed!  - Failed:     0, Passed:   167, Skipped:     0, Total:   167, Duration:
 
 The test host also prints `VSTEST_ARTIFACTS_DIRECTORY environment variable was not found...`. That is not a compiler warning. The build reports 0 warnings.
 
-- [ ] Windows `build-and-test`: filled in after the run on this head is green.
+- [x] Windows `build-and-test` on `e42214b`: success. Build log: `Build succeeded` / `0 Warning(s)`. Test log: `Passed! - Failed: 0, Passed: 167, Skipped: 0, Total: 167`. Artifact `SopRecorder` (985857 bytes, not expired): https://github.com/BseLilly/SOP-BSE/actions/runs/48080073815 and https://api.github.com/repos/BseLilly/SOP-BSE/actions/artifacts/16175787370/zip
 
 ### Deviations from the ticket
 None on the crash fix. UIA for all of Revit was not turned off.
@@ -90,7 +90,7 @@ The 5 second per-hwnd cooldown after a **null** result (as well as a timeout) ca
 - `docs/TESTING.md` matrix row and unit-test bullet
 
 ### Manual steps
-1. Download the `SopRecorder` artifact from the green `build-and-test` run on this PR (Windows).
+1. Download the `SopRecorder` artifact: https://github.com/BseLilly/SOP-BSE/actions/runs/48080073815/artifacts/16175787370 (or the run page https://github.com/BseLilly/SOP-BSE/actions/runs/48080073815).
 2. Start the recorder and record.
 3. In Revit 2024.3, with the Home screen up, click the Home page (the recent/cloud area that crashed before). Revit must stay open.
 4. Click the ribbon, open a menu and click an item, and click a control in a dialog.
