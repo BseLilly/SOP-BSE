@@ -2,9 +2,9 @@ namespace SopRecorder.Core.Capture;
 
 /// <summary>
 /// Decides whether a click or focus lookup may call UI Automation.
-/// Unsafe Revit surfaces are refused with no call. A guarded process that just timed out
-/// or came back with no element cools down that hwnd so the next event does not call again.
-/// Other processes are always allowed.
+/// Unsafe Revit surfaces are refused with no call. A guarded process that timed out
+/// cools down that hwnd so the next event does not call again. A lookup that finishes
+/// with no element does not. Other processes are always allowed.
 /// </summary>
 public sealed class UiaCallGuard
 {
@@ -58,14 +58,15 @@ public sealed class UiaCallGuard
     }
 
     /// <summary>
-    /// Records a lookup that actually ran. A timeout or a missing element starts the cooldown
-    /// for that hwnd. A found element does not. Skipped lookups must not call this.
+    /// Records a lookup that actually ran. Only a timeout starts the cooldown for that hwnd.
+    /// A finished lookup with no element does not, and neither does a found element.
+    /// Skipped lookups must not call this.
     /// </summary>
     public void Note(string? processName, long surfaceHwnd, ElementLookupResult result, DateTimeOffset now)
     {
         if (!UiaSurfacePolicy.IsGuarded(processName) || surfaceHwnd == 0)
             return;
-        if (!result.TimedOut && result.Element is not null)
+        if (!result.TimedOut)
             return;
 
         var key = Key(processName, surfaceHwnd);

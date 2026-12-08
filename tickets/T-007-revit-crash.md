@@ -50,7 +50,7 @@ The whole Revit process does not need UIA turned off. The stack is not the ribbo
 - `UiaSurfacePolicy`: Revit.exe only. Skip when the Win32 class chain contains `Chrome_RenderWidgetHostHWND`, `Chrome_WidgetWin_0`, `Chrome_WidgetWin_1`, `CefBrowserWindow`, or `Intermediate D3D Window`.
 - `Win32ClickContextProbe`: class chain from `WindowFromPoint` (click) and from `GetGUIThreadInfo` focus (keys). No UI Automation in that walk. `ClickCaptureContext.HitHwnd` / `WindowClasses`, `ForegroundTarget.FocusHwnd` / `WindowClasses`.
 - `UiaFlightCounter` / `FlaUiElementLookup`: a second call into Revit is not started while one is still inside the process. Other processes still queue on the same STA thread.
-- `UiaCallGuard`: after a Revit lookup times out or returns no element, that hwnd is skipped for 5 seconds. A found element does not start a cooldown. Other processes are not cooled down.
+- `UiaCallGuard`: after a Revit lookup times out, that hwnd is skipped for 5 seconds. A lookup that finishes with no element does not start a cooldown. A found element does not either. Other processes are not cooled down. PM answered Q1: timeout only.
 - Click and focus processors consult the guard before calling UIA. A skipped click is still written with `element` null and `labelSource` none. A skipped focus lookup is reported as a timeout so typing does not split.
 - Full UIA (parent walk, LegacyIAccessible name, the rest of the fallbacks) stays for Revit hwnds that are not those classes, and for every other app. The dump implicates `libcef`, not the ribbon tree walk, so the ribbon path was not stripped.
 - Tests: `UiaSurfacePolicyTests`, `RevitUiaLookupTests`.
@@ -59,31 +59,28 @@ The whole Revit process does not need UIA turned off. The stack is not the ribbo
 No schema change. No new NuGet package. No change to what a successful lookup stores. Customer dumps, journals, and screenshots were not committed.
 
 ### Acceptance check results
-- [x] `cd recorder && dotnet build && dotnet test` (Linux, SDK 10.0.404), 0 warnings, 167 passed (was 145; 22 new):
+- [x] `cd recorder && dotnet build && dotnet test` (Linux, SDK 10.0.404), 0 warnings, 169 passed (was 145; 24 new). The PM's timeout-only cooldown adds 2 tests:
 
 ```
 Build succeeded.
     0 Warning(s)
     0 Error(s)
 
-Passed!  - Failed:     0, Passed:   167, Skipped:     0, Total:   167, Duration: 137 ms - SopRecorder.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   169, Skipped:     0, Total:   169, Duration: 110 ms - SopRecorder.Tests.dll (net10.0)
 ```
 
 The test host also prints `VSTEST_ARTIFACTS_DIRECTORY environment variable was not found...`. That is not a compiler warning. The build reports 0 warnings.
 
-- [x] Windows `build-and-test` on `9476ddc`: success. Build log: `Build succeeded` / `0 Warning(s)`. Test log: `Passed! - Failed: 0, Passed: 167, Skipped: 0, Total: 167`. Artifact `SopRecorder` (985856 bytes, not expired): https://github.com/BseLilly/SOP-BSE/actions/runs/48080383089 and https://api.github.com/repos/BseLilly/SOP-BSE/actions/artifacts/16175369201/zip. The same workflow was also green on `e42214b`: https://github.com/BseLilly/SOP-BSE/actions/runs/48080073815
+- [ ] Windows `build-and-test` on the timeout-only head: filled in when that run is green.
 
 ### Deviations from the ticket
-None on the crash fix. UIA for all of Revit was not turned off.
-
-The 5 second per-hwnd cooldown after a **null** result (as well as a timeout) can suppress the next lookup on a Revit surface that is one hwnd, such as a WPF ribbon or the model view, if the first call returns no element. A timeout cooldown is the one that covers an abandoned call still inside the provider. See the question below.
+None. UIA for all of Revit was not turned off. The per-hwnd cooldown starts only after a timeout.
 
 ### Blocked / Questions for PM
-1. Keep the null-result cooldown, or only cool down after a timeout? I recommend **timeout only**. A finished null result means the provider returned. Cooling the hwnd also blanks the next control when that surface is a single hwnd. The in-flight guard already stops a second Revit call while the first one is still running. The class skip is what stops the Home crash.
+1. Answered: cooldown after a timeout only. A completed lookup that returns no element does not start the 5 second cooldown. The in-flight guard and the CefSharp class skip are unchanged.
 
 ### Suggested follow-ups
 - If a future Revit view uses a Chromium class that is not in `UnsafeWindowClasses`, add that class. The first click on an unknown class can still enter `libcef`.
-- After the manual Revit pass, if ribbon names are worse than the T-006 build, the null cooldown in question 1 is the first place to look.
 
 ### Docs updated
 - `docs/RECORDER.md` Element inspection (Revit / CefSharp) and the typing focus sentence

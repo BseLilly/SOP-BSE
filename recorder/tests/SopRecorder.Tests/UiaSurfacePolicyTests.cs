@@ -69,7 +69,7 @@ public class UiaSurfacePolicyTests
     }
 
     [Fact]
-    public void Timeout_or_null_cools_down_that_revit_hwnd_only()
+    public void Timeout_cools_down_that_revit_hwnd_only()
     {
         var guard = new UiaCallGuard();
         guard.Note("Revit", 50, ElementLookupResult.Timeout, T0);
@@ -78,14 +78,20 @@ public class UiaSurfacePolicyTests
         Assert.False(guard.IsCoolingDown("notepad", 50, T0.AddSeconds(1)));
         Assert.False(guard.IsCoolingDown("Revit", 50, T0.Add(UiaCallGuard.Cooldown)));
 
-        guard.Note("Revit", 77, ElementLookupResult.Missing, T0);
-        Assert.True(guard.IsCoolingDown("Revit", 77, T0.AddMilliseconds(1)));
-
         guard.Note("Revit", 88, new ElementLookupResult(Named(), false), T0);
         Assert.False(guard.IsCoolingDown("Revit", 88, T0));
 
         guard.Note("chrome.exe", 50, ElementLookupResult.Timeout, T0);
         Assert.False(guard.IsCoolingDown("chrome.exe", 50, T0));
+    }
+
+    [Fact]
+    public void Null_result_does_not_cool_down_the_revit_hwnd()
+    {
+        var guard = new UiaCallGuard();
+        guard.Note("Revit", 77, ElementLookupResult.Missing, T0);
+        Assert.False(guard.IsCoolingDown("Revit", 77, T0));
+        Assert.False(guard.IsCoolingDown("Revit.exe", 77, T0.AddSeconds(1)));
     }
 
     [Fact]
@@ -193,6 +199,19 @@ public class RevitUiaLookupTests
         harness.Probe.Context = Context("Revit", 50, ["NetUIHWND"]);
         await harness.Clicks.HandleAsync(Click(10, 10, T0.Add(UiaCallGuard.Cooldown)));
         Assert.Equal(3, harness.Lookup.Calls);
+    }
+
+    [Fact]
+    public async Task Null_revit_lookup_does_not_cool_down_that_hwnd()
+    {
+        var harness = Harness.For("Revit", 50, ["NetUIHWND"]);
+        harness.Lookup.Result = ElementLookupResult.Missing;
+        await harness.Clicks.HandleAsync(Click(10, 10, T0));
+        harness.Lookup.Result = new ElementLookupResult(Button("Wall"), false);
+        await harness.Clicks.HandleAsync(Click(12, 12, T0.AddSeconds(1)));
+
+        Assert.Equal(2, harness.Lookup.Calls);
+        Assert.Equal("Wall", harness.Store.Events[1].Element?.Name);
     }
 
     [Fact]
