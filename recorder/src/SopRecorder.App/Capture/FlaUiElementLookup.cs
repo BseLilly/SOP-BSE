@@ -11,35 +11,64 @@ namespace SopRecorder.App;
 
 /// <summary>
 /// FlaUI UIA3 lookup on one STA thread. The worker waits at most the timeout and then
-/// keeps the click with no element. A hung <c>FromPoint</c> stays on this thread;
-/// later clicks time out instead of piling up calls.
+/// keeps the click with no element. A hung <c>FromPoint</c> stays on this thread.
+/// A second call into a guarded process (Revit) is not started while that call is still
+/// inside the provider. Other processes still queue on this thread, one call at a time.
 /// Value pattern, text pattern, and LegacyIAccessible value are never read.
 /// Chromium and Edge expose page content through UIA only after they notice a UI Automation
 /// client. <c>FromPoint</c> is that client. Browser chrome is available immediately; the page
 /// DOM can show up on the same call or the next one. This does not flip the system screen-reader flag.
 /// </summary>
-internal sealed class FlaUiElementLookup : IElementLookup, IFocusLookup, IDisposable
+internal sealed class FlaUiElementLookup : IElementLookup, IFocusLookup, IUiaFlight, IDisposable
 {
     private readonly BlockingCollection<LookupJob> _jobs = new();
+    private readonly UiaFlightCounter _flight = new();
     private readonly object _startGate = new();
     private Thread? _thread;
     private int _disposed;
 
+    public bool Blocks(string? processName) => _flight.Blocks(processName);
+
     public ElementLookupResult Lookup(int x, int y, TimeSpan timeout, CancellationToken cancellationToken) =>
-        Enqueue(focused: false, x, y, timeout, cancellationToken);
+        Lookup(x, y, timeout, cancellationToken, null);
+
+    public ElementLookupResult Lookup(
+        int x,
+        int y,
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        string? processName) =>
+        Enqueue(focused: false, x, y, timeout, cancellationToken, processName);
 
     public ElementLookupResult LookupFocused(TimeSpan timeout, CancellationToken cancellationToken) =>
-        Enqueue(focused: true, 0, 0, timeout, cancellationToken);
+        LookupFocused(timeout, cancellationToken, null);
 
-    private ElementLookupResult Enqueue(bool focused, int x, int y, TimeSpan timeout, CancellationToken cancellationToken)
+    public ElementLookupResult LookupFocused(TimeSpan timeout, CancellationToken cancellationToken, string? processName) =>
+        Enqueue(focused: true, 0, 0, timeout, cancellationToken, processName);
+
+    private ElementLookupResult Enqueue(
+        bool focused,
+        int x,
+        int y,
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        string? processName)
     {
         if (Volatile.Read(ref _disposed) != 0)
             return ElementLookupResult.Missing;
 
+        if (_flight.Blocks(processName))
+            return ElementLookupResult.Timeout;
+
         EnsureStarted();
         var done = new TaskCompletionSource<ElementSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_jobs.TryAdd(new LookupJob(focused, x, y, done)))
+        var job = new LookupJob(focused, x, y, processName, done);
+        _flight.Enter(processName);
+        if (!_jobs.TryAdd(job))
+        {
+            _flight.Leave(processName);
             return ElementLookupResult.Timeout;
+        }
 
         try
         {
@@ -107,13 +136,13 @@ internal sealed class FlaUiElementLookup : IElementLookup, IFocusLookup, IDispos
                     snapshot = null;
                 }
 
-                job.Done.TrySetResult(snapshot);
+                Finish(job, snapshot);
             }
         }
         catch (Exception)
         {
             foreach (var job in _jobs.GetConsumingEnumerable())
-                job.Done.TrySetResult(null);
+                Finish(job, null);
         }
         finally
         {
@@ -364,5 +393,16 @@ internal sealed class FlaUiElementLookup : IElementLookup, IFocusLookup, IDispos
         return value.Trim();
     }
 
-    private readonly record struct LookupJob(bool Focused, int X, int Y, TaskCompletionSource<ElementSnapshot?> Done);
+    private void Finish(LookupJob job, ElementSnapshot? snapshot)
+    {
+        job.Done.TrySetResult(snapshot);
+        _flight.Leave(job.Process);
+    }
+
+    private readonly record struct LookupJob(
+        bool Focused,
+        int X,
+        int Y,
+        string? Process,
+        TaskCompletionSource<ElementSnapshot?> Done);
 }

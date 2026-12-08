@@ -22,6 +22,7 @@ public sealed class ClickCaptureProcessor
     private readonly TypingAggregator? _typing;
     private readonly ProcessBlocklist? _blocklist;
     private readonly BlockedAppSignal? _blocked;
+    private readonly UiaCallGuard? _uiaGuard;
 
     public ClickCaptureProcessor(
         Func<SessionPhase> phase,
@@ -33,7 +34,8 @@ public sealed class ClickCaptureProcessor
         DoubleClickPolicy? doubleClick = null,
         TypingAggregator? typing = null,
         ProcessBlocklist? blocklist = null,
-        BlockedAppSignal? blocked = null)
+        BlockedAppSignal? blocked = null,
+        UiaCallGuard? uiaGuard = null)
     {
         _phase = phase ?? throw new ArgumentNullException(nameof(phase));
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
@@ -45,6 +47,7 @@ public sealed class ClickCaptureProcessor
         _typing = typing;
         _blocklist = blocklist;
         _blocked = blocked;
+        _uiaGuard = uiaGuard;
     }
 
     public async Task HandleAsync(RawMouseInput input, CancellationToken cancellationToken = default)
@@ -140,7 +143,7 @@ public sealed class ClickCaptureProcessor
         if (_phase() != SessionPhase.Recording)
             return;
 
-        var lookup = Lookup(input.X, input.Y, cancellationToken);
+        var lookup = Lookup(input.X, input.Y, context, input.TimeUtc, cancellationToken);
         var (element, source) = ElementLabel.From(lookup.Element);
         var sessionEvent = new SessionEvent(
             Index: 0,
@@ -209,11 +212,31 @@ public sealed class ClickCaptureProcessor
         }
     }
 
-    private ElementLookupResult Lookup(int x, int y, CancellationToken cancellationToken)
+    private ElementLookupResult Lookup(
+        int x,
+        int y,
+        ClickCaptureContext context,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
         try
         {
-            return _lookup.Lookup(x, y, ElementLookupLimits.Timeout, cancellationToken);
+            // A refused query is reported as a timeout: the click is kept with no element,
+            // and a focus lookup that shares this rule does not split an open typing field.
+            if (!UiaCallGuard.ShouldQuery(
+                    _uiaGuard,
+                    _lookup as IUiaFlight,
+                    context.ProcessName,
+                    context.WindowClasses,
+                    context.HitHwnd,
+                    now))
+            {
+                return ElementLookupResult.Timeout;
+            }
+
+            var result = _lookup.Lookup(x, y, ElementLookupLimits.Timeout, cancellationToken, context.ProcessName);
+            _uiaGuard?.Note(context.ProcessName, context.HitHwnd, result, now);
+            return result;
         }
         catch (OperationCanceledException)
         {

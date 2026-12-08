@@ -12,7 +12,9 @@ namespace SopRecorder.App;
 /// </summary>
 internal sealed class Win32ClickContextProbe : IClickContextProbe, IForegroundProbe
 {
+    private const uint GaParent = 1;
     private const uint GaRoot = 2;
+    private const int ClassChainLimit = 8;
     private const uint GwHwndNext = 2;
     private const uint MonitorDefaultToNearest = 2;
     private const int GwlExStyle = -20;
@@ -43,7 +45,18 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe, IForegroundPr
                 return new ForegroundTarget(true, string.Empty, string.Empty, default);
 
             GetWindowThreadProcessId(root, out var processId);
-            return new ForegroundTarget(false, ProcessName(processId), WindowTitle(root), WindowBounds(root));
+            var focus = FocusedHwnd();
+            var classHwnd = focus != IntPtr.Zero ? focus : root;
+            var classRoot = focus != IntPtr.Zero ? RootOf(focus) : root;
+            if (classRoot == IntPtr.Zero)
+                classRoot = root;
+            return new ForegroundTarget(
+                false,
+                ProcessName(processId),
+                WindowTitle(root),
+                WindowBounds(root),
+                classHwnd.ToInt64(),
+                ClassChain(classHwnd, classRoot));
         }
         catch (Exception)
         {
@@ -101,6 +114,7 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe, IForegroundPr
         var zero = windowBounds.Width <= 0 || windowBounds.Height <= 0;
         var coversMonitor = Covers(windowBounds, matched.Bounds);
         var elevated = ElevatedProcess(processId, foregroundProcess);
+        var classes = ClassChain(hit, root);
 
         return new ClickCaptureContext(
             root.ToInt64(),
@@ -115,7 +129,9 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe, IForegroundPr
             matched.Scale,
             virtualBounds,
             elevated,
-            foregroundName);
+            foregroundName,
+            hit.ToInt64(),
+            classes);
     }
 
     private ClickCaptureContext Fallback(int x, int y)
@@ -207,6 +223,59 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe, IForegroundPr
         {
             return false;
         }
+    }
+
+    private static IntPtr FocusedHwnd()
+    {
+        try
+        {
+            var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
+            if (!GetGUIThreadInfo(0, ref info))
+                return IntPtr.Zero;
+            return info.Focus;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return IntPtr.Zero;
+        }
+    }
+
+    /// <summary>
+    /// Win32 class of the hit window, then each parent up to the root. No UI Automation.
+    /// </summary>
+    private static string[] ClassChain(IntPtr hit, IntPtr root)
+    {
+        try
+        {
+            var names = new List<string>(4);
+            var current = hit != IntPtr.Zero ? hit : root;
+            for (var i = 0; i < ClassChainLimit && current != IntPtr.Zero; i++)
+            {
+                var name = ClassName(current);
+                if (name.Length > 0)
+                    names.Add(name);
+                if (current == root)
+                    break;
+                var parent = GetAncestor(current, GaParent);
+                if (parent == IntPtr.Zero || parent == current)
+                    break;
+                current = parent;
+            }
+
+            return names.ToArray();
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    private static string ClassName(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero)
+            return string.Empty;
+        var buffer = new StringBuilder(256);
+        return GetClassName(hwnd, buffer, buffer.Capacity) > 0 ? buffer.ToString() : string.Empty;
     }
 
     private static IntPtr RootOf(IntPtr hwnd)
@@ -346,6 +415,20 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe, IForegroundPr
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct GuiThreadInfo
+    {
+        public int Size;
+        public int Flags;
+        public IntPtr Active;
+        public IntPtr Focus;
+        public IntPtr Capture;
+        public IntPtr MenuOwner;
+        public IntPtr MoveSize;
+        public IntPtr Caret;
+        public NativeRect CaretRect;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint
     {
         public int X;
@@ -386,6 +469,12 @@ internal sealed class Win32ClickContextProbe : IClickContextProbe, IForegroundPr
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetGUIThreadInfo(uint idThread, ref GuiThreadInfo info);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetTopWindow(IntPtr hwnd);

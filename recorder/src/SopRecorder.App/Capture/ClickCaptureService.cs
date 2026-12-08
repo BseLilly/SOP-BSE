@@ -52,6 +52,7 @@ internal sealed class ClickCaptureService : IDisposable
         _lookup = new FlaUiElementLookup();
         var typing = new TypingAggregator();
         var blocked = new BlockedAppSignal(blockedChanged);
+        var uiaGuard = new UiaCallGuard();
         _clicks = new ClickCaptureProcessor(
             _phase,
             _probe,
@@ -62,7 +63,8 @@ internal sealed class ClickCaptureService : IDisposable
             NativeDoubleClick.Read(),
             typing,
             blocklist,
-            blocked);
+            blocked,
+            uiaGuard);
         _keys = new KeyboardCaptureProcessor(
             _phase,
             _probe,
@@ -70,7 +72,8 @@ internal sealed class ClickCaptureService : IDisposable
             session,
             typing,
             blocklist,
-            blocked);
+            blocked,
+            uiaGuard);
         _worker = Task.Factory.StartNew(
             () => WorkerAsync(_lifetime.Token),
             CancellationToken.None,

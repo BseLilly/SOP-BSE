@@ -9,4 +9,6 @@ public readonly record struct ForegroundTarget(
     bool IsRecorderWindow,
     string ProcessName,
     string WindowTitle,
-    Bounds WindowBounds);
+    Bounds WindowBounds,
+    long FocusHwnd = 0,
+    IReadOnlyList<string>? WindowClasses = null);
