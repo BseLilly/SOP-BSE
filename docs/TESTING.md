@@ -16,6 +16,7 @@ Fill in the real apps from SPEC §11 Q1. Record the same short script (5–15 ac
 | A Java app | Swing | UIA only with Java Access Bridge enabled; otherwise vision | |
 | Citrix / RDP window | remote pixels | Vision only | |
 | An admin (elevated) app | any | Warning toast | |
+| Revit 2024 | AdWindows ribbon, menus, dialogs; CefSharp Home view | UIA names on the ribbon, menus, and dialogs. No UIA on the Home CefSharp view (that call crashes Revit). The click is still stored with `labelSource` `none`. | manual, T-007 |
 
 **Measure for each app:** % of clicks with a UIA name, % correctly labeled after the vision fallback, and the highlight position error (px).
 
@@ -47,6 +48,7 @@ Fill in the real apps from SPEC §11 Q1. Record the same short script (5–15 ac
 - Session state machine: valid and invalid transitions, record/stop and pause/resume toggles, menu enablement, badge text (`SessionStateMachineTests`)
 - Recovery scan: a direct child with `events.ndjson` and no `session.json` is selected; a folder that already has `session.json` is skipped (`RecoveryScanTests`)
 - Mouse capture (`ClickCaptureProcessorTests`, `ElementNameResolverTests`, `ElementLabelTests`, `ClickPointClampTests`, `ScreenshotReuseTests`): name fallback order; `labelSource` none on timeout or a missing element; rapid-click screenshot reuse under 150 ms in the same window; exclusive-edge clamp and far clicks falling back to the virtual screen; clicks on the recorder's own windows ignored; no capture and no event while paused or idle. `shot.click` goes through `ScreenshotCoordinates`. Blocklisted clicks are covered by `BlockedCaptureTests`.
+- Revit UIA guard (`UiaSurfacePolicyTests`, `RevitUiaLookupTests`): a CefSharp window class under `Revit.exe` skips the lookup and still stores the click with `labelSource` none; the same class under Chrome or Notepad still queries; ribbon, menu, and dialog classes in Revit still query; one in-flight Revit lookup blocks the next Revit lookup and does not block other apps; a timeout cools that Revit hwnd down for 5 seconds and leaves other hwnds alone. A lookup that finishes with no element does not start a cooldown. Other processes never cool down. Focus on the Home view does not call UIA and does not split typing.
 
 **Web (Vitest)**
 - zod schema for each `schemaVersion`

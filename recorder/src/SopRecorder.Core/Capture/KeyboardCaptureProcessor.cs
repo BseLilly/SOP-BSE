@@ -18,6 +18,7 @@ public sealed class KeyboardCaptureProcessor
     private readonly TypingAggregator _typing;
     private readonly ProcessBlocklist _blocklist;
     private readonly BlockedAppSignal _blocked;
+    private readonly UiaCallGuard? _uiaGuard;
 
     public KeyboardCaptureProcessor(
         Func<SessionPhase> phase,
@@ -26,7 +27,8 @@ public sealed class KeyboardCaptureProcessor
         IClickEventStore store,
         TypingAggregator typing,
         ProcessBlocklist blocklist,
-        BlockedAppSignal blocked)
+        BlockedAppSignal blocked,
+        UiaCallGuard? uiaGuard = null)
     {
         _phase = phase ?? throw new ArgumentNullException(nameof(phase));
         _foreground = foreground ?? throw new ArgumentNullException(nameof(foreground));
@@ -35,6 +37,7 @@ public sealed class KeyboardCaptureProcessor
         _typing = typing ?? throw new ArgumentNullException(nameof(typing));
         _blocklist = blocklist ?? throw new ArgumentNullException(nameof(blocklist));
         _blocked = blocked ?? throw new ArgumentNullException(nameof(blocked));
+        _uiaGuard = uiaGuard;
     }
 
     public async Task HandleAsync(RawInput input, CancellationToken cancellationToken = default)
@@ -92,7 +95,7 @@ public sealed class KeyboardCaptureProcessor
             return;
         }
 
-        var lookup = Lookup(cancellationToken);
+        var lookup = Lookup(foreground, input.TimeUtc, cancellationToken);
         var focusResolved = !lookup.TimedOut;
         var (element, source) = ElementLabel.From(lookup.Element);
         var snapshot = new FocusSnapshot(
@@ -139,7 +142,7 @@ public sealed class KeyboardCaptureProcessor
         var source = LabelSource.None;
         if (!password)
         {
-            var lookup = Lookup(cancellationToken);
+            var lookup = Lookup(foreground, input.TimeUtc, cancellationToken);
             (element, source) = ElementLabel.From(lookup.Element);
             if (element?.IsPassword == true)
                 password = true;
@@ -176,11 +179,25 @@ public sealed class KeyboardCaptureProcessor
         await _store.CommitClickAsync(sessionEvent, null, cancellationToken).ConfigureAwait(false);
     }
 
-    private ElementLookupResult Lookup(CancellationToken cancellationToken)
+    private ElementLookupResult Lookup(ForegroundTarget foreground, DateTimeOffset now, CancellationToken cancellationToken)
     {
         try
         {
-            return _focus.LookupFocused(ElementLookupLimits.Timeout, cancellationToken);
+            // Timeout, not a resolved empty element: skipping the CefSharp view must not split typing.
+            if (!UiaCallGuard.ShouldQuery(
+                    _uiaGuard,
+                    _focus as IUiaFlight,
+                    foreground.ProcessName,
+                    foreground.WindowClasses,
+                    foreground.FocusHwnd,
+                    now))
+            {
+                return ElementLookupResult.Timeout;
+            }
+
+            var result = _focus.LookupFocused(ElementLookupLimits.Timeout, cancellationToken, foreground.ProcessName);
+            _uiaGuard?.Note(foreground.ProcessName, foreground.FocusHwnd, result, now);
+            return result;
         }
         catch (OperationCanceledException)
         {
