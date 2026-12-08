@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using SopRecorder.Core.Capture;
 using SopRecorder.Core.Config;
+using SopRecorder.Core.Session;
 
 namespace SopRecorder.App;
 
@@ -200,22 +201,31 @@ internal sealed class LowLevelInputHook
                 {
                     var repeat = _repeatVk == data.VkCode;
                     _repeatVk = data.VkCode;
+                    var modifiers = ReadModifiers(data.Flags);
                     var decision = KeyInputClassifier.Classify(
                         data.VkCode,
-                        ReadModifiers(data.Flags),
+                        modifiers,
                         repeat,
                         (data.Flags & LlkfInjected) != 0,
                         isKeyUp: false,
                         _record,
                         _pause);
-                    if (decision.Kind != KeyKind.Ignore)
+                    if (decision.Kind == KeyKind.Typing)
                     {
                         var foreground = GetForegroundWindow();
-                        var time = DateTimeOffset.UtcNow;
-                        var signal = decision.Kind == KeyKind.Typing
-                            ? RawInput.TypingKey(time, foreground.ToInt64())
-                            : RawInput.ComboKey(time, foreground.ToInt64(), decision.FlushesTyping);
-                        _writer.TryWrite(signal);
+                        _writer.TryWrite(RawInput.TypingKey(DateTimeOffset.UtcNow, foreground.ToInt64()));
+                    }
+                    else if (decision.Kind == KeyKind.Combo
+                        && KeyComboFormat.TryFormat(data.VkCode, modifiers, out var keys)
+                        && ComboKeys.IsValid(keys))
+                    {
+                        // The virtual key stays in this frame. The channel gets the shortcut string only.
+                        var foreground = GetForegroundWindow();
+                        _writer.TryWrite(RawInput.ComboKey(
+                            DateTimeOffset.UtcNow,
+                            foreground.ToInt64(),
+                            decision.FlushesTyping,
+                            keys));
                     }
                 }
             }

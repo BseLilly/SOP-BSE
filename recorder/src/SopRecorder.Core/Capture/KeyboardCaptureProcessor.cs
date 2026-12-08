@@ -5,9 +5,9 @@ namespace SopRecorder.Core.Capture;
 
 /// <summary>
 /// Worker-side keyboard path. Typing becomes one <c>type</c> event per field.
-/// Combo keys are not written: SPEC §6 has nowhere to put <c>Ctrl+S</c> except <c>text</c>,
-/// and <see cref="SessionWriter"/> rejects a non-null <c>text</c>. Enter and Tab still flush typing.
-/// A blocklisted foreground process produces no event and no focus lookup.
+/// A combo becomes a <c>keyCombo</c> event whose <c>keys</c> string is the shortcut.
+/// <c>text</c> stays null. Enter and Tab flush typing and are also stored as key combos.
+/// Nothing is written for a blocklisted app, and no key combo is written in a password field.
 /// </summary>
 public sealed class KeyboardCaptureProcessor
 {
@@ -88,8 +88,7 @@ public sealed class KeyboardCaptureProcessor
         _blocked.Set(false);
         if (input.Kind == RawInputKind.Combo)
         {
-            if (input.FlushesTyping)
-                await Commit(_typing.OnEnterOrTab(input.TimeUtc), cancellationToken).ConfigureAwait(false);
+            await WriteComboAsync(input, foreground, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -131,6 +130,43 @@ public sealed class KeyboardCaptureProcessor
         await Commit(
             _typing.FlushIfWindowChanged(time, ProcessNames.ForEvent(foreground.ProcessName)),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task WriteComboAsync(RawInput input, ForegroundTarget foreground, CancellationToken cancellationToken)
+    {
+        var password = _typing.OpenFieldIsPassword;
+        ElementInfo? element = null;
+        var source = LabelSource.None;
+        if (!password)
+        {
+            var lookup = Lookup(cancellationToken);
+            (element, source) = ElementLabel.From(lookup.Element);
+            if (element?.IsPassword == true)
+                password = true;
+        }
+
+        if (input.FlushesTyping)
+            await Commit(_typing.OnEnterOrTab(input.TimeUtc), cancellationToken).ConfigureAwait(false);
+
+        if (password || !ComboKeys.IsValid(input.Keys))
+            return;
+
+        var sessionEvent = new SessionEvent(
+            Index: 0,
+            T: input.TimeUtc,
+            Type: EventType.KeyCombo,
+            Button: null,
+            Screen: null,
+            Window: new WindowInfo(
+                foreground.WindowTitle ?? string.Empty,
+                ProcessNames.ForEvent(foreground.ProcessName),
+                foreground.WindowBounds),
+            Element: element,
+            LabelSource: source,
+            Shot: null,
+            Text: null,
+            Keys: input.Keys);
+        await Commit(sessionEvent, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task Commit(SessionEvent? sessionEvent, CancellationToken cancellationToken)

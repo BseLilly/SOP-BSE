@@ -18,6 +18,7 @@ public class KeyComboTests
     [InlineData(VirtualKeys.Tab, false, false, false, false, "Tab")]
     [InlineData(VirtualKeys.Enter, true, true, false, false, "Ctrl+Alt+Enter")]
     [InlineData(VirtualKeys.F1 + 3, true, true, false, false, "Ctrl+Alt+F4")]
+    [InlineData(VirtualKeys.S, true, true, true, true, "Ctrl+Alt+Shift+Win+S")]
     public void Formats_modifier_order(int virtualKey, bool ctrl, bool alt, bool shift, bool win, string expected)
     {
         Assert.True(KeyComboFormat.TryFormat(virtualKey, new KeyModifiers(ctrl, alt, shift, win), out var combo));

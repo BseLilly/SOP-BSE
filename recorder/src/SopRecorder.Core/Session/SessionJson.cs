@@ -4,8 +4,8 @@ namespace SopRecorder.Core.Session;
 
 /// <summary>
 /// Serializes <see cref="Session"/> and <see cref="SessionEvent"/> with the source generator.
-/// A non-null <see cref="SessionEvent.Text"/> is refused here so callers cannot persist it
-/// by going around <see cref="SessionWriter"/>.
+/// A non-null <see cref="SessionEvent.Text"/> is refused here, on every event type.
+/// <see cref="ComboKeys"/> refuses a shortcut on the wrong event, and a key combo without one.
 /// </summary>
 public static class SessionJson
 {
@@ -13,6 +13,7 @@ public static class SessionJson
     {
         ArgumentNullException.ThrowIfNull(session);
         TypedText.RejectIfPresent(session);
+        ComboKeys.RejectIfInvalid(session);
         return JsonSerializer.Serialize(session, SessionJsonContext.Default.Session);
     }
 
@@ -27,6 +28,7 @@ public static class SessionJson
     {
         ArgumentNullException.ThrowIfNull(sessionEvent);
         TypedText.RejectIfPresent(sessionEvent);
+        ComboKeys.RejectIfInvalid(sessionEvent);
         return JsonSerializer.Serialize(sessionEvent, SessionJsonContext.Default.SessionEvent);
     }
 

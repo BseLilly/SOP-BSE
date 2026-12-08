@@ -58,7 +58,7 @@ public class BlockedCaptureTests
         harness.Foreground.Current = Window("1Password");
 
         await harness.Keys.HandleAsync(RawInput.TypingKey(T0, 9));
-        await harness.Keys.HandleAsync(RawInput.ComboKey(T0.AddMilliseconds(10), 9, flushesTyping: true));
+        await harness.Keys.HandleAsync(RawInput.ComboKey(T0.AddMilliseconds(10), 9, flushesTyping: true, "Enter"));
 
         Assert.Empty(harness.Store.Events);
         Assert.Equal(0, harness.Focus.Calls);
@@ -85,21 +85,45 @@ public class BlockedCaptureTests
         Assert.Equal([true], harness.Blocked);
     }
 
-    [Fact(DisplayName = "Combo keys are not written")]
-    public async Task Combo_keys_are_not_stored()
+    [Fact(DisplayName = "Ctrl+S and Enter are keyCombo events, and Enter flushes typing")]
+    public async Task Combo_keys_are_stored_and_enter_flushes_typing()
     {
         var harness = new Harness();
         harness.Foreground.Current = Window("notepad");
         harness.Focus.Next = Edit("title", "Title");
         await harness.Keys.HandleAsync(RawInput.TypingKey(T0, 4));
-        await harness.Keys.HandleAsync(RawInput.ComboKey(T0.AddMilliseconds(30), 4, flushesTyping: false));
-        await harness.Keys.HandleAsync(RawInput.ComboKey(T0.AddMilliseconds(40), 4, flushesTyping: true));
+        await harness.Keys.HandleAsync(RawInput.ComboKey(T0.AddMilliseconds(30), 4, flushesTyping: false, "Ctrl+S"));
+        await harness.Keys.HandleAsync(RawInput.ComboKey(T0.AddMilliseconds(40), 4, flushesTyping: true, "Enter"));
+
+        Assert.Equal(3, harness.Store.Events.Count);
+        Assert.Equal(EventType.KeyCombo, harness.Store.Events[0].Type);
+        Assert.Equal("Ctrl+S", harness.Store.Events[0].Keys);
+        Assert.Null(harness.Store.Events[0].Text);
+        Assert.Equal(EventType.Type, harness.Store.Events[1].Type);
+        Assert.Null(harness.Store.Events[1].Text);
+        Assert.Equal("Title", harness.Store.Events[1].Element?.Name);
+        Assert.Equal(EventType.KeyCombo, harness.Store.Events[2].Type);
+        Assert.Equal("Enter", harness.Store.Events[2].Keys);
+        Assert.Null(harness.Store.Events[2].Text);
+    }
+
+    [Fact(DisplayName = "A password field gets no keyCombo, and its name is cleared")]
+    public async Task Password_field_stores_no_key_combo()
+    {
+        var harness = new Harness();
+        harness.Foreground.Current = Window("notepad");
+        harness.Focus.Next = Password();
+        await harness.Keys.HandleAsync(RawInput.TypingKey(T0, 4));
+        await harness.Keys.HandleAsync(RawInput.ComboKey(T0.AddMilliseconds(20), 4, flushesTyping: false, "Ctrl+S"));
+        await harness.Keys.HandleAsync(RawInput.ComboKey(T0.AddMilliseconds(40), 4, flushesTyping: true, "Enter"));
 
         var stored = Assert.Single(harness.Store.Events);
         Assert.Equal(EventType.Type, stored.Type);
         Assert.Null(stored.Text);
+        Assert.Null(stored.Keys);
+        Assert.True(stored.Element?.IsPassword);
+        Assert.Null(stored.Element?.Name);
         Assert.DoesNotContain(harness.Store.Events, item => item.Type == EventType.KeyCombo);
-        Assert.Equal(1, harness.Focus.Calls);
     }
 
     [Fact(DisplayName = "Keys while our own window is focused are ignored")]
@@ -159,6 +183,18 @@ public class BlockedCaptureTests
             ["Form"],
             null,
             key), false);
+
+    private static ElementLookupResult Password() =>
+        new(new ElementSnapshot(
+            new NameCandidates("SecretField", null, null, null, null),
+            "Edit",
+            "pwd",
+            "Edit",
+            new Bounds(4, 8, 40, 16),
+            true,
+            ["SecretField", "Dialog"],
+            null,
+            "pwd"), false);
 
     private sealed class Harness
     {

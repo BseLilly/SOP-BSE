@@ -77,6 +77,7 @@ public class SessionJsonRoundTripTests
         Assert.Equal(new PixelPoint(1204, 388), sessionEvent.Shot.Click);
         Assert.Equal(new Bounds(0, 0, 1920, 1080), sessionEvent.Shot.CaptureBounds);
         Assert.Null(sessionEvent.Text);
+        Assert.Null(sessionEvent.Keys);
 
         var screen = sessionEvent.Screen!.Value;
         var relative = ScreenshotCoordinates.ToScreenshotPixel(
@@ -96,7 +97,10 @@ public class SessionJsonRoundTripTests
     [InlineData(EventType.Select, "select")]
     public void Event_type_serializes_as_spec_string(EventType type, string wire)
     {
-        var json = SessionJson.SerializeEvent(RecordingFactory.Click() with { Type = type });
+        var sessionEvent = RecordingFactory.Click() with { Type = type };
+        if (type == EventType.KeyCombo)
+            sessionEvent = sessionEvent with { Keys = "F5" };
+        var json = SessionJson.SerializeEvent(sessionEvent);
         using var document = JsonDocument.Parse(json);
         Assert.Equal(JsonValueKind.String, document.RootElement.GetProperty("type").ValueKind);
         Assert.Equal(wire, document.RootElement.GetProperty("type").GetString());

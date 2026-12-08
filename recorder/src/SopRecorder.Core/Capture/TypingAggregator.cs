@@ -17,6 +17,11 @@ public sealed class TypingAggregator
     public DateTimeOffset? IdleDueAt => _open is null ? null : _open.Last + IdleInterval;
 
     /// <summary>
+    /// True when the open field is a password. Used so a shortcut in that field is not stored.
+    /// </summary>
+    public bool OpenFieldIsPassword => _open?.Snapshot.Element?.IsPassword == true;
+
+    /// <summary>
     /// One opaque keystroke. A resolved focus that is a different field flushes the previous field.
     /// A timed-out lookup does not flush and does not replace a field already identified.
     /// </summary>
