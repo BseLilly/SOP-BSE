@@ -71,7 +71,7 @@ Passed!  - Failed:     0, Passed:   167, Skipped:     0, Total:   167, Duration:
 
 The test host also prints `VSTEST_ARTIFACTS_DIRECTORY environment variable was not found...`. That is not a compiler warning. The build reports 0 warnings.
 
-- [x] Windows `build-and-test` on `e42214b`: success. Build log: `Build succeeded` / `0 Warning(s)`. Test log: `Passed! - Failed: 0, Passed: 167, Skipped: 0, Total: 167`. Artifact `SopRecorder` (985857 bytes, not expired): https://github.com/BseLilly/SOP-BSE/actions/runs/48080073815 and https://api.github.com/repos/BseLilly/SOP-BSE/actions/artifacts/16175787370/zip
+- [x] Windows `build-and-test` on `9476ddc`: success. Build log: `Build succeeded` / `0 Warning(s)`. Test log: `Passed! - Failed: 0, Passed: 167, Skipped: 0, Total: 167`. Artifact `SopRecorder` (985856 bytes, not expired): https://github.com/BseLilly/SOP-BSE/actions/runs/48080383089 and https://api.github.com/repos/BseLilly/SOP-BSE/actions/artifacts/16175369201/zip. The same workflow was also green on `e42214b`: https://github.com/BseLilly/SOP-BSE/actions/runs/48080073815
 
 ### Deviations from the ticket
 None on the crash fix. UIA for all of Revit was not turned off.
@@ -90,7 +90,7 @@ The 5 second per-hwnd cooldown after a **null** result (as well as a timeout) ca
 - `docs/TESTING.md` matrix row and unit-test bullet
 
 ### Manual steps
-1. Download the `SopRecorder` artifact: https://github.com/BseLilly/SOP-BSE/actions/runs/48080073815/artifacts/16175787370 (or the run page https://github.com/BseLilly/SOP-BSE/actions/runs/48080073815).
+1. Download the `SopRecorder` artifact: https://github.com/BseLilly/SOP-BSE/actions/runs/48080383089/artifacts/16175369201 (run page https://github.com/BseLilly/SOP-BSE/actions/runs/48080383089).
 2. Start the recorder and record.
 3. In Revit 2024.3, with the Home screen up, click the Home page (the recent/cloud area that crashed before). Revit must stay open.
 4. Click the ribbon, open a menu and click an item, and click a control in a dialog.
