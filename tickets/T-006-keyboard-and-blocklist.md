@@ -61,7 +61,7 @@ Passed!  - Failed:     0, Passed:   145, Skipped:     0, Total:   145, Duration:
 
 The test host also prints `VSTEST_ARTIFACTS_DIRECTORY environment variable was not found...`. That is not a compiler warning. The build reports 0 warnings. No new NuGet packages.
 
-- [ ] Windows `build-and-test` on this commit: filled in when that run is green and the `SopRecorder` artifact is uploaded.
+- [x] Windows `build-and-test` on `6353a83`: success. Build log: `Build succeeded` / `0 Warning(s)`. Test log: `Passed! - Failed: 0, Passed: 145, Skipped: 0, Total: 145`. Artifact `SopRecorder` (981870 bytes, not expired): https://github.com/BseLilly/SOP-BSE/actions/runs/48069359472 and https://api.github.com/repos/BseLilly/SOP-BSE/actions/artifacts/16171074847/zip
 
 - [x] `keyCombo` round-trip: writer, `events.ndjson`, crash recovery, and `session.json` keep `keys` (`Ctrl+S`, `Ctrl+Shift+N`, `F5`, `Alt+F4`) and `"text":null`. The log contains `"keys":"Ctrl+S"`, not `\u002B`.
 - [x] A click with `keys` is rejected. `A`, `Shift+A`, `Shift+1`, and `Shift+Ctrl+S` are rejected. Non-null `text` on a `keyCombo` is rejected and the exception text does not include the shortcut.
@@ -107,7 +107,7 @@ None. The `keys` decision is implemented.
 - `docs/TESTING.md`: the persistence and rejection tests.
 
 ### Manual steps (Windows, CI artifact)
-1. Download the `SopRecorder` artifact from the green `build-and-test` run for this commit and start `SopRecorder.exe`.
+1. Download the `SopRecorder` artifact from https://github.com/BseLilly/SOP-BSE/actions/runs/48069359472 (`build-and-test` on windows-latest, commit `6353a83`) and start `SopRecorder.exe`.
 2. Record. The badge reads `● Recording`.
 3. In Notepad, type a few letters you can search for later, then press Ctrl+S. Stop.
 4. Open the newest `%LOCALAPPDATA%\SopRecorder\sessions\session-<uuid>\`. In `events.ndjson` and in `session.json` after Stop, find a `"type":"type"` line with `"text":null` and a `"type":"keyCombo"` line with `"keys":"Ctrl+S"`. The letters you typed must not appear. There is no `charCount`.
